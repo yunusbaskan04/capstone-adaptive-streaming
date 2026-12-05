@@ -1,0 +1,24 @@
+# Raw data (re-downloadable with scripts/download_data.py)
+data/
+
+# Per-run narrative logs are large; keep samples.json, manifest.json and lab results as evidence
+runs/**/events*.jsonl
+
+__pycache__/
+*.pyc
+results/plots/
+.claude/settings.local.json
+
+# Personal agent memory and study notes (kept locally, not part of the project deliverable)
+CLAUDE.md
+AGENTS.md
+context/
+.claude/
+.agents/
+docs/01-projeyi-anlamak-hikaye.md
+docs/02-bundan-sonra-ne-yapmali.md
+docs/03-grafana-panel-rehberi.md
+docs/00-README-tr.md
+results/pilot/stage_b_v1_guard_bug/runs/**/events*.jsonl
+results/pilot/stage_b_v1_guard_bug/runs_full_before_archive.jsonl
+docs/revised_proposal/proposal.html

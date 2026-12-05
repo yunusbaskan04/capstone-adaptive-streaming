@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Revised Research Proposal - Yunus Başkan</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1c2230; }
+h1 { font-size: 20pt; color: #1b3a5c; text-align: center; margin: 4px 0 2px; line-height: 1.15; }
+.kicker { text-align: center; color: #5b6b7f; letter-spacing: .08em; font-size: 9pt; margin-top: 0; }
+.subtitle { text-align: center; color: #5b6b7f; font-size: 11pt; margin: 2px 0 10px; }
+h2 { font-size: 12.5pt; color: #1b3a5c; margin: 14px 0 4px; border-bottom: 1px solid #c9d3df; padding-bottom: 2px; }
+h3 { font-size: 10.5pt; color: #2b5d8a; margin: 9px 0 3px; }
+p { margin: 4px 0; text-align: justify; }
+table { border-collapse: collapse; width: 100%; margin: 5px 0 7px; font-size: 8.7pt; }
+th { background: #1b3a5c; color: #fff; text-align: left; padding: 4px 5px; }
+td { border: 1px solid #d5dde7; padding: 3px 5px; vertical-align: top; }
+tr:nth-child(even) td { background: #f5f8fb; }
+.meta td:first-child { background: #eef3f8; font-weight: 600; width: 22%; }
+.rq { border: 1px solid #1b3a5c; background: #eef3f8; padding: 6px 9px; margin: 6px 0; font-weight: 600; }
+pre { background: #f5f8fb; border: 1px solid #d5dde7; padding: 6px 8px; font-family: Consolas, monospace; font-size: 8.2pt; line-height: 1.32; white-space: pre-wrap; margin: 5px 0; }
+.note { color: #5b6b7f; font-size: 8.4pt; }
+ul { margin: 3px 0 4px 18px; padding: 0; } li { margin: 1px 0; }
+.refs p { text-indent: -16px; padding-left: 16px; text-align: left; font-size: 8.7pt; }
+.pb { page-break-before: always; }
+.formula { text-align: center; font-family: Consolas, monospace; margin: 5px 0; }
+</style></head><body>
+
+<p class="kicker">REVISED RESEARCH PROPOSAL</p>
+<h1>Cost-Aware Adaptive Trigger Control<br>for Variable Streaming Workloads</h1>
+<p class="subtitle">An experimental study using Apache Spark Structured Streaming</p>
+<table class="meta">
+<tr><td>Student</td><td>Yunus Başkan (22111051009)</td></tr>
+<tr><td>Research area</td><td>Big Data Systems · Stream Processing · Resource Efficiency</td></tr>
+<tr><td>Core platform</td><td>Apache Kafka 3.8 (4 partitions), Apache Spark 3.5.3 Structured Streaming, Delta Lake 3.2.1, Prometheus/Grafana, Docker (single machine)</td></tr>
+<tr><td>Study type</td><td>Controlled, repeated, paired experimental comparison</td></tr>
+<tr><td>Revision</td><td>Revised after proposal feedback (major revisions). Changes are listed in the Revision Notes at the end.</td></tr>
+</table>
+
+<h2>1. Project Description</h2>
+<p>This project investigates whether a lightweight adaptive policy can achieve a better balance between processing latency and resource consumption than fixed configurations when a stream-processing system faces changing input rates. The policy changes the micro-batch trigger interval of a Spark Structured Streaming query according to observed backlog and latency. Because a running Spark query cannot change its trigger, every change requires a query restart from the same checkpoint; the study therefore measures not only the benefit of adaptation but also its cost (restart and recovery time) and its effect on data correctness. The goal is not to claim that one configuration is universally optimal, but to measure when adaptation helps, what it costs, and where it fails.</p>
+
+<h2>2. Problem Definition and Research Question</h2>
+<p>Data streams rarely arrive at a constant rate. A short trigger keeps latency low but pays the fixed per-batch cost (planning, offset retrieval, commit, sink write) very often; a long trigger saves resources but lets records wait. Our preliminary measurements (Section 10) confirm both effects: on the experiment machine, CPU time grew roughly in proportion to the number of micro-batches, while p95 latency followed approximately <i>trigger interval + batch duration</i>. A fixed interval therefore cannot be well tuned for both quiet and busy periods.</p>
+<div class="rq">Research question: Under variable workloads, can an EWMA-based adaptive trigger policy achieve a lower pre-defined latency–CPU cost than the best fixed trigger configuration for each workload, after accounting for the overhead of the query restarts it requires?</div>
+
+<h2>3. Objectives and Expected Contribution</h2>
+<ul>
+<li>Build a repeatable, seeded event-replay pipeline that generates low, medium, high and bursty input rates from the same real dataset.</li>
+<li>Establish fixed-trigger streaming baselines (2, 5, 10 s) and a batch reference for resource use and correctness.</li>
+<li>Implement an adaptive policy with explicit configurations, thresholds, hysteresis and cooldown (Section 5.3).</li>
+<li>Quantify latency, CPU cost, restart/recovery overhead, backlog and correctness with repeated, paired runs and appropriate statistics.</li>
+</ul>
+<p>The intended contribution is an empirical, reproducible evaluation of a transparent, low-complexity, restart-based adaptation policy on a single-machine setup, including the cost of adaptation itself. Any claimed improvement will be supported by measured results; negative results will be reported.</p>
+
+
+<h2>4. Related Work and Positioning</h2>
+<p><b>Foundations.</b> Fragkoulis et al. (2024) survey the evolution of stream processing systems and provide the conceptual frame for this project. Karimov et al. (2018) show that streaming systems must be benchmarked with comparable workloads and metrics, and van Dongen and Van den Poel (2020) compare streaming frameworks empirically; both motivate controlled measurement rather than relying on platform claims.</p>
+<p><b>Adaptive batch sizing.</b> Das et al. (2014) study the robustness of batched stream processing to changing data rates and resources. They observe that a statically chosen batch size either causes needlessly high latency at low load or destabilises the system during surges, and propose "a simple yet robust control algorithm that automatically adapts batch sizes". Their controller, added to Spark Streaming, uses the batch intervals and processing times of the last completed jobs and a fixed-point iteration with a slack factor to choose the next interval. In their evaluation latency was comparable to the best static interval under constant and sinusoidal rates. The interval is changed on the fly inside a modified engine; restart cost does not arise, and the objective is low latency and stability rather than resource cost.</p>
+<p><b>Automatic scaling.</b> DS2 (Kalavri et al., 2018) targets the problem that autoscalers based on coarse metrics such as observed throughput, backpressure or CPU utilisation provision wrongly, oscillate and converge slowly. DS2 instruments each operator to measure its "useful time", derives true processing and output rates, and uses a dataflow performance model to set the parallelism of all operators in one decision. Implemented for Apache Flink, Timely Dataflow and Apache Heron, it reached the optimal configuration in at most three steps, and in a comparison with Dhalion it "converges to the optimal, backpressure-free configuration in a single step instead of six". The authors note that responsiveness is often limited by the scaling mechanism itself (savepoint, halt and redeploy), which took tens of seconds in Flink.</p>
+<p><b>Self-regulation.</b> Dhalion (Floratou et al., 2017) introduces "the notion of self-regulating streaming systems" that are self-tuning, self-stabilising and self-healing. Running on top of Twitter Heron, it periodically executes policies that detect symptoms (e.g. backpressure, skew), generate diagnoses (e.g. under- or over-provisioning, slow instances, data skew) and apply resolvers such as scaling a stage up or down, restarting slow instances or adjusting data partitioning. It reaches a steady state under load variation and can tune an untuned topology to a throughput SLO.</p>
+<table>
+<tr><th style="width:15%">Work</th><th style="width:21%">What is adapted</th><th style="width:15%">System</th><th style="width:22%">Decision basis</th><th>Cost of adaptation</th></tr>
+<tr><td>Das et al. 2014</td><td>Batch interval (on the fly)</td><td>Modified Spark Streaming</td><td>Recent batch processing times; fixed-point iteration</td><td>No restart; objective latency and stability</td></tr>
+<tr><td>Dhalion 2017</td><td>Parallelism/resources, instance placement, partitioning</td><td>Heron</td><td>Symptom → diagnosis → resolution policies</td><td>Reconfigures parallelism/resources; overhead not measured in a setup comparable to ours</td></tr>
+<tr><td>DS2 2018</td><td>Operator parallelism</td><td>Flink, Timely, Heron</td><td>Instrumented true rates and a performance model</td><td>Reconfiguration via savepoint/redeploy (tens of seconds in Flink)</td></tr>
+<tr><td><b>This project</b></td><td><b>Trigger interval of an unmodified engine, via query restart</b></td><td><b>Spark Structured Streaming, single machine</b></td><td><b>EWMA of Kafka backlog and p95 latency; hysteresis and cooldown</b></td><td><b>Measured per restart (restart and recovery time, CPU) and checked for lost/duplicated records</b></td></tr>
+</table>
+<p><b>Positioning.</b> This project does not propose a new scaling controller and does not claim that adaptive stream processing is unstudied. It addresses a narrower, practical question left open by these works for a widely used engine: Spark Structured Streaming does not allow the trigger of a running query to be changed, so adaptation is only possible by restarting the query from its checkpoint. We measure whether a simple, transparent policy that must pay this restart cost still improves a pre-defined latency–CPU trade-off over the best fixed setting, with fixed resources, repeated paired runs and explicit correctness checks.</p>
+
+
+<h2>5. System and Method</h2>
+<h3>5.1 Architecture</h3>
+<p>A replay generator sends timestamp-ordered NYC TLC trip records to a Kafka topic (4 partitions) following a seeded arrival schedule. Spark Structured Streaming (local mode, 4 cores, fixed resource limits in Docker) reads the topic, applies a fixed transformation and appends the result to a Delta Lake table through <code>foreachBatch</code>. Each micro-batch is written idempotently (<code>txnAppId</code> + <code>txnVersion</code> = batch id), so a batch that is re-executed after a restart is not written twice. A controller samples query progress and Kafka offsets every 2 s, runs the policy, exports metrics to Prometheus/Grafana and writes a per-run event log. All components run on one machine; every run starts with a fresh JVM, an empty topic, checkpoint and output table. A restart changes <i>only</i> the trigger: the checkpoint path, Kafka source and topic, transformation, output schema, Delta path and <code>txnAppId</code> stay the same and <code>txnVersion</code> follows the batch id, so the restarted query is compatible with its checkpoint.</p>
+
+<h3>5.2 Strategies</h3>
+<table>
+<tr><th style="width:18%">Strategy</th><th style="width:44%">Configuration</th><th>Role</th></tr>
+<tr><td>Fixed streaming</td><td>Trigger 2 s, 5 s or 10 s (three separate strategies)</td><td>Baselines; the best one per workload is selected in the pilot</td></tr>
+<tr><td>Adaptive policy</td><td>Chooses among the same three triggers at runtime (Section 5.3)</td><td>Strategy under test</td></tr>
+<tr><td>Batch reference</td><td>The same records of each run processed once as a batch job after the run</td><td>Resource and correctness reference only; <b>not</b> part of the latency comparison</td></tr>
+</table>
+<p class="note">The 1 s trigger of the original proposal was replaced by 2 s: one micro-batch takes ~1.35 s on the experiment machine, so a 1 s trigger actually ran every ~1.46 s and could not represent its nominal setting fairly (Section 10.2).</p>
+
+<h3>5.3 Adaptive policy (pseudocode)</h3>
+<pre>Configurations : LOW_RESOURCE = 10 s, NORMAL = 5 s, HIGH_CAPACITY = 2 s   (start: NORMAL)
+Signals        : backlog = Kafka high watermark - offsets of the last completed batch
+                 latency = p95 of (commit time - send time) in the last batch
+Parameters     : alpha, B_high > B_low, L_high > L_low, cooldown   (chosen in the pilot, then frozen)
+
+every 2 s:
+    ewma_b = alpha * backlog + (1 - alpha) * ewma_b           (first observation initialises it)
+    if a NEW batch committed since the last tick:              (no stale value is re-used)
+        ewma_l = alpha * latency + (1 - alpha) * ewma_l
+    if now - last_switch < cooldown:                     keep current
+    elif ewma_b > B_high or ewma_l > L_high:             target = HIGH_CAPACITY
+    elif ewma_b < B_low  and ewma_l < L_low:             target = LOW_RESOURCE
+    else:                                                target = NORMAL
+    if target != current:
+        stop query; restart with the SAME checkpoint and the new trigger
+        log restart time (stop -> resumed) and recovery time (stop -> first commit)
+        last_switch = now</pre>
+<p>Two thresholds per signal (hysteresis) and the cooldown prevent oscillation between configurations. Thresholds will be set from the backlog/latency distributions observed in the pilot: a first end-to-end run showed that the medium workload's natural backlog level is around 50,000 records, so a threshold placed at that level makes the policy oscillate (Section 10.4).</p>
+
+<h3>5.4 Latency definition</h3>
+<p>Each record carries a unique <code>event_id</code> and a send timestamp <b>T1</b> set by the replay generator immediately before it is produced to Kafka. <b>T4</b> is the wall-clock time at which the Delta Lake commit of the micro-batch containing the record returns, i.e. the moment the result becomes visible to readers. Output rows keep <code>event_id</code> and the batch id; after the run each record is joined with its batch's commit time.</p>
+<p class="formula">event latency = T4 − T1 &nbsp;&nbsp;(per record; median and p95 per run; one clock, single machine)</p>
+<p>The original NYC timestamps (trip times in the past) are not used for latency.</p>
+
+<h3>5.5 Cost definition and what "better" means</h3>
+<p>The primary metrics are the p95 event latency and the Spark CPU time per million records (user + system time of the Spark JVM, including restart periods; warm-up excluded). They are combined into one pre-defined score with equal weights (balanced optimisation):</p>
+<p class="formula">Cost = 0.5 · (p95 / p95<sub>ref</sub>) + 0.5 · (CPU-s per 1M / CPU<sub>ref</sub>)</p>
+<p>Both references (p95<sub>ref</sub> and CPU<sub>ref</sub>) come from the <i>same</i> fixed configuration: the one selected in the pilot for that workload with the same formula, then frozen. Cost &lt; 1 means a lower composite cost than this pilot-selected fixed reference (all fixed settings are still run in the main phase). A strategy is called <i>better</i> only if (1) the run is valid (no lost or duplicated records, aggregates equal to the batch reference, all records processed), and (2) its Cost is lower with a statistically significant paired difference. Latency and CPU are always reported separately as well, together with a latency-vs-CPU scatter plot per workload, because a single score can hide a large loss in one metric. Because the reference also fixes the exchange rate between latency and CPU, the sensitivity of conclusions to the weights will be discussed.</p>
+
+<h2>6. Dataset and Workload Design</h2>
+<p>Dataset: NYC TLC yellow taxi trip records for January and February 2024 (official monthly Parquet files). Records with null fields, non-positive distance or amount, or pickup times outside the two selected months (e.g. faulty meter clocks dated 2002) are removed. The cleaned records are sorted by pickup time and a fixed slice of 4.5 million records is used; each run replays its first <i>n</i> records.</p>
+<p>Workloads are defined relative to the measured sustainable capacity <b>R = 32,000 records/s</b> (Section 10.3), so that all levels stay below the point where batches grow and trigger settings lose their meaning. Each measured run lasts <b>180 s</b> (three full bursty cycles; ≥ 18 batches even for a 10 s trigger). For a given workload and seed the arrival schedule is deterministic, so all four strategies receive exactly the same records at the same times.</p>
+<table>
+<tr><th>Workload</th><th>Rate</th><th>Records per 180 s run (seed 101)</th><th>Purpose</th></tr>
+<tr><td>Low</td><td>0.1 R = 3,200/s</td><td>574,413</td><td>Over-provisioning, wasted CPU</td></tr>
+<tr><td>Medium</td><td>0.4 R = 12,800/s</td><td>2,303,664</td><td>Normal operation</td></tr>
+<tr><td>High</td><td>0.7 R = 22,400/s</td><td>4,032,777</td><td>Near capacity</td></tr>
+<tr><td>Bursty</td><td>0.1 R ↔ 0.9 R (15 s bursts every 60 s)</td><td>1,727,670</td><td>Adaptation ability</td></tr>
+</table>
+
+<h2>7. Experimental Design</h2>
+<table>
+<tr><th style="width:24%">Aspect</th><th>Plan</th></tr>
+<tr><td>Pilot (calibration)</td><td>4 workloads × 4 strategies × 5 seeds (1–5) = 80 runs. Used only to choose EWMA α (0.2 / 0.5 / 0.8), backlog and latency thresholds, cooldown, and the best fixed trigger and cost references per workload. These values are then frozen in a versioned file before the main phase.</td></tr>
+<tr><td>Main experiment</td><td>4 workloads × 4 strategies × <b>10 seeds</b> (101–110) = <b>160 runs</b>. Pilot data are never reused. Paired design: within a workload, every strategy is run with the same 10 seeds.</td></tr>
+<tr><td>Run protocol</td><td>Fresh JVM and empty topic/checkpoint/output per run. (1) 120 s warm-up query on the same JVM using a <i>separate</i> topic, checkpoint and output (deleted afterwards; excluded from all metrics). (2) CPU counter read; 180 s measured replay. (3) <b>Drain phase:</b> after the replay stops, the run continues until Kafka backlog is 0 and all <i>n</i> records are committed; records committed during the drain are included in latency, and the drain time is reported (run invalid if not drained within the timeout). (4) CPU counter read; correctness checks; batch reference.</td></tr>
+<tr><td>Order and noise control</td><td>Run order randomised with a fixed order seed; fixed Docker CPU/memory limits; identical software versions, transformation and data for all runs.</td></tr>
+<tr><td>Time budget</td><td>≈ 5.75 min per run → pilot ≈ 7.7 h, main ≈ 15.3 h, executed unattended and resumable.</td></tr>
+</table>
+
+<h2>8. Metrics and Correctness Checks</h2>
+<ul>
+<li><b>Latency:</b> per-record T4 − T1; median and p95 per run.</li>
+<li><b>Resource:</b> Spark CPU-seconds per 1M records (primary); peak memory and whole-machine CPU (secondary, includes Kafka).</li>
+<li><b>Throughput and backlog:</b> processed records/s; real backlog measured from Kafka high watermarks (Spark's own progress report cannot show records that arrive while a batch runs); maximum backlog and drain time.</li>
+<li><b>Adaptation overhead:</b> number of restarts, restart time (stop → resumed) and recovery time (stop → first successful commit).</li>
+<li><b>Correctness (every run, i.e. after all restarts):</b> lost <code>event_id</code>s = 0, duplicated <code>event_id</code>s = 0, input count = output count, and per-zone aggregates (count, sum of total amount) identical to the batch reference. A run that fails any check is excluded and reported.</li>
+</ul>
+
+<h2>9. Statistical Analysis</h2>
+<p>For every workload and strategy: mean, standard deviation and 95% confidence interval (t distribution, n = 10) of p95 latency, CPU cost and the composite Cost. The adaptive policy is compared with each fixed strategy using the 10 seed-paired observations: a paired t-test when the paired differences pass a Shapiro–Wilk normality check, otherwise the Wilcoxon signed-rank test. The primary hypothesis family is the composite Cost of the adaptive policy versus each fixed strategy in each workload (3 × 4 = 12 comparisons); Holm correction is applied across these 12 tests. Latency and CPU comparisons are reported as secondary analyses (Holm-corrected within each metric). Effect sizes are Cohen's d<sub>z</sub> for paired t-tests and the matched-pairs rank-biserial correlation for Wilcoxon tests; the 95% CI of the mean paired difference is also reported so that statistical and practical significance can be distinguished. The analysis pipeline is implemented and was tested on synthetic data.</p>
+
+<h2>10. Preliminary Measurements (calibration completed so far)</h2>
+<p class="note">These measurements were made while building and calibrating the environment. They are used only to fix design parameters, not as experimental results.</p>
+<h3>10.1 JVM warm-up</h3>
+<p>On a fresh JVM (500 records/s, trigger 2 s), the median batch duration in successive 30 s windows was 2.50, 1.57, 1.39, 1.14, 1.31 and 1.24 s; the curve flattens after ≈ 90 s, and Spark used ≈ 3.5 cores during warm-up versus ≈ 1 core afterwards. Restarting a query on a warm JVM did not repeat the warm-up. Hence each run uses a 120 s warm-up query on the same JVM before measurement.</p>
+<h3>10.2 Trigger sweep (500 records/s, warm JVM, 60 s per trigger)</h3>
+<table>
+<tr><th>Trigger</th><th>Batches</th><th>Real interval</th><th>Batch duration</th><th>Median batch p95</th><th>CPU-s per 1k records</th></tr>
+<tr><td>10 s</td><td>7</td><td>9.98 s</td><td>1.32 s</td><td>10.9 s</td><td>0.78</td></tr>
+<tr><td>5 s</td><td>13</td><td>4.93 s</td><td>1.35 s</td><td>6.2 s</td><td>1.70</td></tr>
+<tr><td>2 s</td><td>29</td><td>1.96 s</td><td>1.44 s</td><td>3.4 s</td><td>3.89</td></tr>
+<tr><td>1 s</td><td>37</td><td>1.46 s</td><td>1.35 s</td><td>2.8 s</td><td>4.56</td></tr>
+</table>
+<h3>10.3 Capacity</h3>
+<p>The input rate was increased step-wise (40 s per step, trigger 2 s). With 1 Kafka partition the p95 latency rose from 7.3 s at 16,000/s to 16.5 s at 32,000/s with a growing backlog; with 4 partitions it stayed at 6.1–6.2 s up to 32,000/s and reached 10.4 s at 48,000/s. Four partitions therefore roughly doubled capacity (not quadrupled, since commit and planning do not parallelise). R = 32,000/s with 4 partitions was chosen as the highest rate at which the backlog did not show an upward trend during the step and p95 stayed ≈ 6 s; at 48,000/s the backlog grew. Note that R is a sustainable <i>input</i> rate, not the trigger-respecting rate: at R a 2 s trigger already runs back-to-back (batches ≈ 3 s), which is why the workloads use at most 0.7 R (steady) and 0.9 R only in short bursts. Because the 40 s steps are short, the pilot will re-verify R with longer steps (≥ 120 s) reporting input rate, processed throughput and the backlog trend; if R is not sustainable, it is lowered before parameters are frozen. The replay producer was verified to reach ≈ 380,000 messages/s, so the limit is Spark's.</p>
+<h3>10.4 First end-to-end validation with real data</h3>
+<p>Medium workload, adaptive policy (placeholder thresholds), seed 101: 2,303,664 records, 3 restarts, <b>0 lost and 0 duplicated records</b>, aggregates identical to the batch reference, p50/p95 latency 6.0/10.4 s, 202 CPU-s per 1M records (batch reference: 9.6–14.8 CPU-s per 1M on the same records), restart time 0.14–0.23 s and recovery time 3.0–3.6 s per restart. A repeated run with the same seed gave similar latency and CPU values. Building and validating the environment also exposed measurement errors that would otherwise have silently biased results (e.g. a backlog metric that always read zero, and a fake backlog spike after each restart); these were fixed before any experiment.</p>
+
+<h2>11. Risks and Threats to Validity</h2>
+<ul>
+<li><b>Single-machine noise</b> (OS, GC, thermal): mitigated by fixed resource limits, warm-up, randomised order, 10 paired repeats and confidence intervals.</li>
+<li><b>Synthetic arrival process:</b> Poisson arrivals and square-wave bursts are simplifications of real traffic; real record contents are used.</li>
+<li><b>Composite score:</b> weights and references define the latency–CPU exchange rate; metrics are also reported separately.</li>
+<li><b>Policy tuning:</b> the policy is tuned only on pilot data; if it cannot beat the best fixed setting, this is reported as a finding.</li>
+<li><b>Time budget:</b> if 10 repeats do not fit, the pre-defined minimum of 5 repeats per cell is used.</li>
+<li><b>Generality:</b> results apply to this setup (Spark local mode, one machine); scaling to clusters is out of scope.</li>
+</ul>
+
+<h2>12. Timeline and Milestones (semester ends 8 January 2027)</h2>
+<table>
+<tr><th style="width:15%">Week</th><th style="width:9%">MS</th><th>Work</th><th style="width:26%">Deliverable</th></tr>
+<tr><td>19–23 Oct</td><td>M0</td><td>Initial research proposal</td><td>Proposal delivered (23 Oct)</td></tr>
+<tr><td>2–8 Nov</td><td>M1</td><td>Literature review (stream processing evolution, benchmarking, adaptive stream processing); study of Kafka, Spark Structured Streaming and Delta Lake</td><td>Related-work notes, design sketch</td></tr>
+<tr><td>9–15 Nov</td><td>M2</td><td>Feedback revision: experiment environment (Kafka, Spark, Delta, monitoring), checkpoint/restart and idempotency checks, warm-up and trigger calibration, capacity test, first end-to-end run with real data</td><td>Working environment; revised proposal (15 Nov)</td></tr>
+<tr><td>16–22 Nov</td><td>M3</td><td>Pilot (80 runs); choose α, thresholds, cooldown; select best fixed trigger and references per workload</td><td>Frozen parameter file</td></tr>
+<tr><td>23–29 Nov</td><td>M4</td><td>Main experiment, first half (80 runs); correctness review of every run</td><td>Raw results, part 1</td></tr>
+<tr><td>30 Nov–6 Dec</td><td>M5</td><td>Main experiment, second half (80 runs); re-run invalid runs</td><td>Complete raw results (160 runs)</td></tr>
+<tr><td>7–13 Dec</td><td>M6</td><td>Statistical analysis: CIs, paired tests with Holm correction, effect sizes, latency–CPU plots</td><td>Results tables and figures</td></tr>
+<tr><td>14–20 Dec</td><td>M7</td><td>Discussion, threats to validity, optional α sensitivity analysis</td><td>Report draft (results + discussion)</td></tr>
+<tr><td>21 Dec–3 Jan</td><td>M8</td><td>Full report draft; buffer for delays (holiday period)</td><td>Complete draft</td></tr>
+<tr><td>4–8 Jan</td><td>M9</td><td>Final revisions, presentation</td><td>Final report and presentation (8 Jan)</td></tr>
+</table>
+
+<h2>13. Draft Technical Report Outline</h2>
+<p>Introduction and research question; background and related work; system architecture and implementation; experimental design and reproducibility; results; discussion of trade-offs and threats to validity; conclusion and future work.</p>
+
+
+<h2>References</h2>
+<div class="refs">
+<p>Das, T., Zhong, Y., Stoica, I., &amp; Shenker, S. (2014). Adaptive stream processing using dynamic batch sizing. In <i>Proceedings of the ACM Symposium on Cloud Computing (SoCC '14)</i> (pp. 1–13). ACM. https://doi.org/10.1145/2670979.2670995 (content consulted in the technical report version: UCB/EECS-2014-133, University of California, Berkeley)</p>
+<p>Floratou, A., Agrawal, A., Graham, B., Rao, S., &amp; Ramasamy, K. (2017). Dhalion: Self-regulating stream processing in Heron. <i>Proceedings of the VLDB Endowment, 10</i>(12), 1825–1836. https://doi.org/10.14778/3137765.3137786</p>
+<p>Fragkoulis, M., Carbone, P., Kalavri, V., &amp; Katsifodimos, A. (2024). A survey on the evolution of stream processing systems. <i>The VLDB Journal, 33</i>(2), 507–541. https://doi.org/10.1007/s00778-023-00819-8</p>
+<p>Kalavri, V., Liagouris, J., Hoffmann, M., Dimitrova, D., Forshaw, M., &amp; Roscoe, T. (2018). Three steps is all you need: Fast, accurate, automatic scaling decisions for distributed streaming dataflows. In <i>Proceedings of the 13th USENIX Symposium on Operating Systems Design and Implementation (OSDI '18)</i> (pp. 783–798). USENIX Association.</p>
+<p>Karimov, J., Rabl, T., Katsifodimos, A., Samarev, R., Heiskanen, H., &amp; Markl, V. (2018). Benchmarking distributed stream data processing systems. In <i>2018 IEEE 34th International Conference on Data Engineering (ICDE)</i> (pp. 1507–1518). IEEE. https://doi.org/10.1109/ICDE.2018.00169</p>
+<p>van Dongen, G., &amp; Van den Poel, D. (2020). Evaluation of stream processing frameworks. <i>IEEE Transactions on Parallel and Distributed Systems, 31</i>(8), 1845–1858. https://doi.org/10.1109/TPDS.2020.2978480</p>
+<p>NYC Taxi and Limousine Commission. TLC trip record data. https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page</p>
+</div>
+
+
+<h2 class="pb">Revision Notes</h2>
+<table>
+<tr><th style="width:4%">#</th><th style="width:30%">Feedback</th><th>How it was addressed</th><th style="width:11%">Section</th></tr>
+<tr><td>4</td><td>Repeat each strategy/workload ≥ 5 (ideally 10) times with different seeds; 95% CI; suitable statistical test</td><td>10 seeds per workload–strategy cell (160 main runs, minimum 5 if time runs out); seed-paired design; mean ± 95% CI; paired t-test or Wilcoxon (by Shapiro–Wilk) with Holm correction; effect sizes. Analysis code implemented and tested.</td><td>7, 9</td></tr>
+<tr><td>5</td><td>Define "cost" and "better" in advance (latency–CPU plot, single formula) or remove "Cost-Aware"</td><td>Cost = 0.5·p95/p95<sub>ref</sub> + 0.5·CPU/CPU<sub>ref</sub>, reference = best fixed setting per workload from the pilot, frozen before the main phase; validity conditions and the meaning of "better" stated; latency–CPU scatter plot per workload. "Cost-Aware" is therefore kept in the title.</td><td>5.5</td></tr>
+<tr><td>6</td><td>Adaptive policy as short pseudocode: settings, thresholds, minimum waiting time</td><td>Pseudocode with the three configurations (10/5/2 s), EWMA signals, two thresholds per signal (hysteresis) and cooldown; parameters chosen in the pilot and frozen.</td><td>5.3</td></tr>
+<tr><td>7</td><td>Explain exactly how latency is measured</td><td>T1 = send timestamp set by the replay generator per record; T4 = return of the Delta commit of the record's micro-batch; latency = T4 − T1 per record (median, p95); one clock.</td><td>5.4</td></tr>
+<tr><td>8</td><td>Fair fixed settings; pick the best fixed setting in the pilot; do not reuse pilot data</td><td>Pilot (seeds 1–5) selects the best fixed trigger per workload with the same cost formula; all fixed settings also run in the main phase (seeds 101–110); pilot data are not reused. The 1 s trigger was replaced by 2 s because 1 s could not run at its nominal interval on this machine.</td><td>5.2, 7, 10.2</td></tr>
+<tr><td>9</td><td>Expand literature (Das et al. 2014, DS2, Dhalion), position the contribution; fix Karimov page range</td><td>Related work extended with the three suggested works and a positioning table; contribution scoped as restart-based trigger adaptation with measured adaptation overhead on a single machine. Karimov et al. (2018) corrected to pp. 1507–1518.</td><td>4, Refs</td></tr>
+<tr><td>10</td><td>Batch only as resource/correctness reference; check lost/duplicated records after every restart; timeline</td><td>Batch is no longer a compared strategy: each run's records are processed once as a batch job (resource reference, answer key for aggregates). Every run checks lost and duplicated event_ids and aggregates after all restarts; idempotent Delta writes per micro-batch. Timeline with milestones M0–M9 until 8 January 2027.</td><td>5.2, 8, 12</td></tr>
+</table>
+<p class="note">All suggestions were addressed in the design; items that depend on the pilot (thresholds, re-verification of R) are marked as such. Deviations from the original plan (2 s instead of 1 s trigger; duration-based 180 s runs instead of a fixed record count; 4 Kafka partitions; separate warm-up query) are justified by the preliminary measurements in Section 10.</p>
+
+<p><b>Use of generative AI:</b> ChatGPT (OpenAI) was used to help structure and draft the original proposal and to interpret the feedback. Claude (Anthropic) was used to help implement the experiment environment and analysis code, to analyse the calibration measurements, to retrieve and summarise the related-work papers from their original sources (the content of Das et al. was read from the openly available UC Berkeley technical report version, EECS-2014-133; bibliographic data were checked via Crossref), and to draft this revision. All measurements reported here come from runs executed on my own setup. I reviewed the text and the cited sources and take responsibility for the submission, the experiments and the results.</p>
+</body></html>

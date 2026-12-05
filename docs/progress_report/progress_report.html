@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Progress Report (Round 1) - Yunus Başkan</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1c2230; }
+h1 { font-size: 19pt; color: #1b3a5c; text-align: center; margin: 4px 0 2px; line-height: 1.15; }
+.kicker { text-align: center; color: #5b6b7f; letter-spacing: .08em; font-size: 9pt; margin-top: 0; }
+.subtitle { text-align: center; color: #5b6b7f; font-size: 11pt; margin: 2px 0 10px; }
+h2 { font-size: 12.5pt; color: #1b3a5c; margin: 14px 0 4px; border-bottom: 1px solid #c9d3df; padding-bottom: 2px; }
+h3 { font-size: 10.5pt; color: #2b5d8a; margin: 9px 0 3px; }
+p { margin: 4px 0; text-align: justify; }
+table { border-collapse: collapse; width: 100%; margin: 5px 0 7px; font-size: 8.6pt; }
+th { background: #1b3a5c; color: #fff; text-align: left; padding: 4px 5px; }
+td { border: 1px solid #d5dde7; padding: 3px 5px; vertical-align: top; }
+tr:nth-child(even) td { background: #f5f8fb; }
+td.n { text-align: right; white-space: nowrap; }
+.meta td:first-child { background: #eef3f8; font-weight: 600; width: 22%; }
+.box { border: 1px solid #1b3a5c; background: #eef3f8; padding: 6px 9px; margin: 6px 0; }
+pre { background: #f5f8fb; border: 1px solid #d5dde7; padding: 6px 8px; font-family: Consolas, monospace; font-size: 8.1pt; line-height: 1.32; white-space: pre-wrap; margin: 5px 0; }
+.note, figcaption { color: #5b6b7f; font-size: 8.3pt; }
+figure { margin: 6px 0 8px; text-align: center; page-break-inside: avoid; }
+figure img { max-width: 100%; }
+figcaption { text-align: justify; margin-top: 2px; }
+ul { margin: 3px 0 4px 18px; padding: 0; } li { margin: 1px 0; }
+code { font-family: Consolas, monospace; font-size: 8.6pt; }
+.ok { color: #1a7f37; font-weight: 600; }
+table, tr { page-break-inside: avoid; }
+</style></head><body>
+
+<p class="kicker">CAPSTONE PROGRESS REPORT · ROUND 1</p>
+<h1>Cost-Aware Adaptive Trigger Control<br>for Variable Streaming Workloads</h1>
+<p class="subtitle">An experimental study using Apache Spark Structured Streaming</p>
+
+<table class="meta">
+<tr><td>Student</td><td>Yunus Başkan (22111051009)</td></tr>
+<tr><td>Date</td><td>6 December 2026</td></tr>
+<tr><td>Repository</td><td><a href="https://github.com/yunusbaskan04/capstone-adaptive-streaming">github.com/yunusbaskan04/capstone-adaptive-streaming</a></td></tr>
+<tr><td>Status</td><td>Environment, calibration and validation complete; pilot stage A (60 runs) complete; pilot stage B (60 runs) complete; main experiment (160 runs) next.</td></tr>
+</table>
+
+<h2>1. Project Summary</h2>
+<p>The project measures whether a lightweight adaptive policy that changes the micro-batch trigger interval of a Spark Structured Streaming query can reach a lower, pre-defined latency–CPU cost than the best fixed trigger for each workload. NYC TLC taxi records are replayed into Kafka (4 partitions) with a seeded arrival schedule (low, medium, high and bursty load, relative to the measured capacity R = 32,000 records/s) and processed by Spark into Delta Lake on one machine with fixed Docker resource limits. Because a running query cannot change its trigger, every adaptation is a restart from the same checkpoint; the study measures the restart and recovery overhead and checks every run for lost or duplicated records against a batch reference. Cost is <code>0.5·p95/p95<sub>ref</sub> + 0.5·CPU/CPU<sub>ref</sub></code>, with the best fixed trigger of each workload, chosen in the pilot, as the reference.</p>
+
+<h3>Changes since the revised proposal</h3>
+<table>
+<tr><th style="width:24%">Change</th><th>Why</th></tr>
+<tr><td><b>Policy signals:</b> arrival rate + latency excess instead of backlog + p95 latency</td><td>Backlog (≈ rate × (trigger + batch time)) and p95 latency (≈ trigger + batch time) depend on the trigger the policy itself chooses: at the same load p95 was 3.4 / 6.2 / 10.9 s for 2 / 5 / 10 s triggers (proposal §10.2). A policy reading them as "load" switches to 10 s, sees latency rise and switches back. In the validation run on a <i>constant</i> load it switched three times (Figure 1). The revised policy (§2.4) keeps EWMA, hysteresis and cooldown but uses signals that do not depend on the current trigger. The original policy remains in the code (<code>signal: backlog</code>).</td></tr>
+<tr><td><b>Pilot split into two stages</b> (A: fixed triggers, B: adaptive variants)</td><td>The proposal chooses α, thresholds and cooldown in the pilot, but a single pilot cannot set thresholds from the load distributions it has not measured yet. Stage A measures them and selects the best fixed trigger per workload; the threshold rule was fixed in code before stage A finished; stage B compares α ∈ {0.2, 0.5, 0.8}.</td></tr>
+</table>
+<p>Scope, dataset, workloads, cost definition, statistical plan and the main-experiment protocol are unchanged.</p>
+
+<h2>2. Work Completed</h2>
+<h3>2.1 Experiment environment</h3>
+<table>
+<tr><th>Component</th><th>Version / setting</th><th>Role</th></tr>
+<tr><td>Apache Kafka</td><td>3.8.0 (KRaft), 4 partitions, 2 CPUs</td><td>Event log; real backlog from high watermarks</td></tr>
+<tr><td>Spark Structured Streaming</td><td>3.5.3, <code>local[4]</code>, 4 CPUs / 4 GB, Java 17</td><td>Kafka → transform → Delta via <code>foreachBatch</code></td></tr>
+<tr><td>Delta Lake</td><td>3.2.1, idempotent writes (<code>txnAppId</code>/<code>txnVersion</code> = batch id)</td><td>Sink; a batch re-run after restart is not written twice</td></tr>
+<tr><td>Prometheus / Grafana</td><td>2.54 / 11.2, dashboard as code</td><td>Live monitoring of trigger, backlog, rate, latency, CPU</td></tr>
+<tr><td>Hardware</td><td>Intel i5-11400H (6 cores), 16 GB RAM, Windows 11 + Docker Desktop</td><td>Single machine; fixed container limits</td></tr>
+</table>
+<p><b>Data preparation.</b> NYC TLC yellow taxi trips of January and February 2024 (two Parquet files, ≈100 MB) are filtered (nulls, non-positive distance or amount, pickup times outside the two months, e.g. meter clocks dated 2002), sorted by pickup time and cut to a fixed slice of 4,500,000 records with a sequential <code>event_id</code>. A 180 s run replays the first <i>n</i> records of this slice (low 0.57 M, medium 2.3 M, high 4.0 M, bursty 1.7 M records).</p>
+<p><b>Code</b> (Python, ≈2,800 lines): seeded workload generator, replay producer (adds T1), Spark job with per-batch commit time (T4), controller that samples Kafka every 2 s and restarts the query on a policy decision, warm-up, correctness checks, cost model, statistics (95% CI, paired t / Wilcoxon chosen by Shapiro–Wilk, Holm, Cohen's d<sub>z</sub> and rank-biserial r), resumable randomised run plans and the analysis pipeline. 29 unit tests cover the policy, cost, statistics, workload and correctness logic.</p>
+
+<h3>2.2 Calibration (reported in the revised proposal, §10)</h3>
+<ul>
+<li><b>JVM warm-up:</b> batch time falls from 2.5 s to ≈1.2 s within ≈90 s → every run starts with a 120 s warm-up query on the same JVM.</li>
+<li><b>Trigger sweep:</b> a 1 s trigger actually ran every 1.46 s (batch ≈1.35 s) → trigger set {2, 5, 10} s; CPU grows with the number of batches.</li>
+<li><b>Capacity:</b> R = 32,000 records/s with 4 partitions (≈2× one partition).</li>
+<li><b>Measurement errors found and fixed</b> before any experiment: a backlog metric that always read 0 (Spark's progress report), a fake backlog spike after every restart, faulty 2002 timestamps in the data, and interleaved log lines from two processes.</li>
+</ul>
+
+<h3>2.3 End-to-end validation and correctness</h3>
+<p>Medium workload, adaptive policy, 2,303,664 records, 3 restarts: <span class="ok">0 lost, 0 duplicated</span> records and per-zone aggregates identical to the batch reference; restart 0.14–0.23 s, recovery (stop → first commit) 3.0–3.6 s per restart; p50/p95 latency 6.0/10.4 s. Every pilot run repeats these checks automatically: all 60 stage A runs (129.6 M records) were valid, with <span class="ok">0 lost and 0 duplicated</span> records, aggregates identical to the batch reference and no timeouts.</p>
+
+<figure><img src="fig_v1_oscillation.png" style="width:86%">
+<figcaption><b>Figure 1.</b> The proposal's backlog/latency policy (placeholder thresholds) on a constant medium input rate switched 5 → 2 → 5 → 2 s in 180 s, although the load did not change. Batch p95 latency moved between 4 and 13 s at the same input rate, so a raw latency threshold is a fragile load signal. Source: <code>runs/check_medium_adaptive_s101/samples.json</code>.</figcaption></figure>
+
+<h3>2.4 Revised adaptive policy (rate-band policy)</h3>
+<pre>Configurations : trigger per load band, chosen in pilot stage A: LOW band, MID band, HIGH band
+Signals        : rate   = records/s written to Kafka (high-watermark difference, independent of the trigger)
+                 excess = p95 of the last batch - current trigger  (queueing/processing delay)
+Parameters     : alpha, rate_low &lt; rate_high, hysteresis h, excess_high, guard trigger, cooldown (frozen)
+every 2 s:
+    ewma_rate &lt;- alpha*rate + (1-alpha)*ewma_rate
+    if a NEW batch committed: ewma_excess &lt;- alpha*excess + (1-alpha)*ewma_excess
+    band: move up if ewma_rate > boundary*(1+h), move down if ewma_rate &lt; boundary*(1-h)
+    if now - last_switch &lt; cooldown:       keep current
+    elif ewma_excess > excess_high:         target = guard trigger (2 s) (overload guard)
+    else:                                   target = trigger of the band
+    if target != current: restart from the SAME checkpoint with the new trigger; log restart/recovery</pre>
+<p>Rule fixed before the stage A data were read (<code>scripts/derive_policy.py</code>): band boundaries are the geometric means of neighbouring steady rates; band triggers are the stage A best fixed triggers of the low, medium and high workloads; <code>excess_high</code> is 1.5 × the largest median latency excess of the steady workloads at their best trigger; h = 0.15 and cooldown = 30 s (bursts last 15 s every 60 s). Derived values: rate boundaries 6,400 and 16,933 records/s; band triggers 5 / 5 / 5 s; median latency excess at 5 s 1,251 / 1,668 / 2,099 ms (low / medium / high), hence <code>excess_high</code> = 3,148 ms; guard trigger 2 s, the fastest trigger of the compared set.</p>
+
+<h2>3. Preliminary Results</h2>
+<h3>3.1 Pilot stage A: fixed triggers (60 runs, seeds 1–5)</h3>
+<p>All workload × trigger cells were run with five seeds in randomised order, with the full run protocol (fresh JVM, 120 s warm-up, 180 s measured replay, drain, correctness checks and batch reference). Values are medians over the valid runs; these data are used only to select parameters and are not reused in the main experiment.</p>
+<table>
+<tr><th rowspan="2">Workload</th><th colspan="3">p95 latency (s)</th><th colspan="3">Spark CPU-s per 1 M records</th><th colspan="3">Mean cost (ref. = fixed-5)</th></tr>
+<tr><th>2 s</th><th>5 s</th><th>10 s</th><th>2 s</th><th>5 s</th><th>10 s</th><th>2 s</th><th>5 s</th><th>10 s</th></tr>
+<tr><td>low (0.57 M rec.)</td><td class="n">4.09</td><td class="n">6.41</td><td class="n">11.22</td><td class="n">644</td><td class="n">296</td><td class="n">166</td><td class="n">1.38</td><td class="n"><b>1.01</b></td><td class="n">1.15</td></tr>
+<tr><td>medium (2.3 M)</td><td class="n">4.54</td><td class="n">6.79</td><td class="n">12.01</td><td class="n">192</td><td class="n">95</td><td class="n">64</td><td class="n">1.35</td><td class="n"><b>1.00</b></td><td class="n">1.22</td></tr>
+<tr><td>high (4.0 M)</td><td class="n">4.94</td><td class="n">7.27</td><td class="n">12.78</td><td class="n">118</td><td class="n">65</td><td class="n">48</td><td class="n">1.21</td><td class="n"><b>1.00</b></td><td class="n">1.25</td></tr>
+<tr><td>bursty (1.7 M)</td><td class="n">5.32</td><td class="n">7.42</td><td class="n">12.48</td><td class="n">240</td><td class="n">116</td><td class="n">73</td><td class="n">1.42</td><td class="n"><b>1.00</b></td><td class="n">1.17</td></tr>
+</table>
+<p class="note">p95 and CPU: medians of 5 runs. Cost: mean over the 5 runs, each normalised by the medians of the selected best fixed trigger; the selection itself uses the pre-defined rule (<code>cost.select_best_fixed</code>), which normalises by the geometric mean of the three candidates.</p>
+<figure><img src="fig_pilot_a.png" style="width:100%">
+<figcaption><b>Figure 2.</b> Pilot stage A: p95 latency against Spark CPU per 1 M records, one point per run (5 seeds per trigger). The three triggers form separate, tight clusters in every workload: a shorter trigger buys latency with CPU. Source: <code>results/pilot/latency_vs_cpu.png</code> (<code>scripts/pilot_summary.py</code>).</figcaption></figure>
+<ul>
+<li><b>The 5 s trigger is the best fixed configuration for all four workloads.</b> Relative to 5 s, a 2 s trigger lowers p95 latency by 28–36% but costs 1.8–2.2× the CPU per record; a 10 s trigger saves 27–44% CPU but raises p95 by 68–77%. With equal weights neither trade is worth it.</li>
+<li><b>CPU per record falls with load</b> (5 s: 296 → 95 → 65 CPU-s per 1 M records from low to high), because every micro-batch has a roughly fixed overhead (≈1.2–1.5 s commit time) that more records share. Latency depends mainly on the trigger and only weakly on load: across all twelve cells p95 ≈ trigger + 1.2–3.3 s.</li>
+<li><b>Measurements are repeatable:</b> the coefficient of variation of CPU per record is 1.3–7.3% per cell, and the five runs of a cell lie within a narrow band (Figure 2), so 10 paired seeds in the main experiment should resolve cost differences of a few percent.</li>
+<li><b>Consequence for the policy:</b> since the best trigger is the same for the low, medium and high workloads, the pre-defined rule assigns 5 s to all three rate bands. The adaptive policy therefore reduces to "5 s, switch to 2 s while the latency excess is above the guard threshold". It can only beat the best fixed trigger where short overloads exist, i.e. in the bursty workload, and the main experiment tests exactly this. The rule was not changed after seeing the result.</li>
+</ul>
+
+<h3>3.2 Pilot stage B: adaptive policy, α ∈ {0.2, 0.5, 0.8} (60 runs, seeds 1–5)</h3>
+<p>Stage B ran the derived policy with three smoothing factors, five seeds per workload, in randomised order. All 60 runs were valid (0 lost, 0 duplicated records, aggregates identical to the batch reference). A first execution of stage B exposed an implementation error: the overload guard switched to the fastest <i>band</i> trigger (5 s, since all bands are 5 s) instead of the fastest trigger of the compared set (2 s), so the policy never changed its trigger. The error was fixed with a regression test, the 60 affected runs were archived (<code>results/pilot/stage_b_v1_guard_bug/</code>), and stage B was repeated with the same plan and seeds. Only the repeated runs are reported.</p>
+<table>
+<tr><th rowspan="2">α</th><th colspan="4">Mean cost (ref. = fixed-5 from stage A)</th><th rowspan="2">Mean</th><th rowspan="2">Restarts per run</th><th rowspan="2">Time at 2 s</th></tr>
+<tr><th>low</th><th>medium</th><th>high</th><th>bursty</th></tr>
+<tr><td>0.2</td><td class="n">1.12</td><td class="n">1.28</td><td class="n">1.29</td><td class="n">1.19</td><td class="n"><b>1.22</b></td><td class="n">0.3</td><td class="n">0–38%</td></tr>
+<tr><td>0.5</td><td class="n">1.17</td><td class="n">1.26</td><td class="n">1.34</td><td class="n">1.29</td><td class="n">1.26</td><td class="n">1.8</td><td class="n">0–42%</td></tr>
+<tr><td>0.8</td><td class="n">1.25</td><td class="n">1.30</td><td class="n">1.32</td><td class="n">1.53</td><td class="n">1.35</td><td class="n">3.0</td><td class="n">10–41%</td></tr>
+</table>
+<ul>
+<li><b>The smoother the signal, the lower the cost.</b> A larger α reacts to single slow batches, triggers the guard more often (0.3 → 1.8 → 3.0 restarts per run) and pays for every switch: each restart took 0.21 s on average, plus 2.75 s until the first batch of the new query committed. α = 0.2 has the lowest mean cost in three of four workloads and is the candidate to freeze.</li>
+<li><b>No variant reached the best fixed trigger in this pilot.</b> In the runs where it fired, the guard kept the query at 2 s for up to 42% of the time, which roughly doubles the CPU per record in that period, while p95 did not improve.</li>
+<li><b>Caveat – the absolute costs are inflated by a change in machine conditions.</b> Stage A ran overnight on an idle machine; stage B ran during the day while the computer was in light use. The 27 stage B runs in which the guard never fired behave exactly like fixed-5, yet their CPU per record was 1.24× (1.05–1.47×) and their p95 1.08× the stage A values, with a drift that grew during the day. Stage B therefore cannot be compared directly with stage A. The comparison between the three α values is less affected, because they were interleaved in random order. The slower batches also make the guard fire more often, so part of the switching itself is a reaction to the environment.</li>
+<li><b>Consequence for the main experiment.</b> This is the bias the main design is built to avoid: every main-experiment cell runs fixed and adaptive strategies interleaved in the same session, paired by seed, on an idle machine overnight. Stage B will be repeated overnight on an idle machine before the parameters are frozen, so that α is selected under the same conditions as the main runs.</li>
+</ul>
+
+<h2>4. Feedback Follow-up</h2>
+<p>The items of the proposal feedback are implemented and verified as follows:</p>
+<table>
+<tr><th style="width:3%">#</th><th style="width:27%">Feedback</th><th>Status in the implementation</th></tr>
+<tr><td>4</td><td>≥ 5 (ideally 10) seeded repeats, 95% CI, statistical test</td><td>Pilot 5 seeds, main 10 seeds, paired by seed; CI, Shapiro–Wilk → paired t / Wilcoxon, Holm over the 12 primary Cost tests, effect sizes implemented and unit-tested.</td></tr>
+<tr><td>5</td><td>Define cost and "better" in advance</td><td>Cost formula in code (<code>cost.py</code>); references come only from the pilot and are frozen; latency–CPU plot per workload produced by the pipeline (Figure 2).</td></tr>
+<tr><td>6</td><td>Policy pseudocode: settings, thresholds, cooldown</td><td>Implemented; revised signals with the same structure (§2.4) and a pre-defined threshold rule.</td></tr>
+<tr><td>7</td><td>Exact latency definition</td><td>T1 set by the replay per record, T4 = Delta commit of its batch; latency computed per record by joining output rows with batch commit times.</td></tr>
+<tr><td>8</td><td>Fair fixed baselines; best fixed in the pilot; no pilot data reuse</td><td>Best fixed trigger per workload selected from stage A (5 s for all four workloads); pilot and main seeds disjoint; <code>run_plan.py</code> refuses the main phase until parameters are frozen.</td></tr>
+<tr><td>9</td><td>Related work, positioning, Karimov pages</td><td>Done in the revised proposal; the policy change will be discussed against Das et al. (2014), whose controller also uses processing-time feedback.</td></tr>
+<tr><td>10</td><td>Batch only as reference; lost/duplicate checks after restarts; timeline</td><td>Batch job per run (CPU reference, aggregate answer key); every run checked; updated timeline in §6.</td></tr>
+</table>
+
+<h2>5. Problems and Risks</h2>
+<table>
+<tr><th style="width:27%">Problem / risk</th><th>Plan</th></tr>
+<tr><td><b>Schedule:</b> the pilot was completed later than in the original plan, so the remaining time until 8 January is limited.</td><td>The experiments run unattended and resume after interruptions (≈5.75 min per run). The main experiment (≈15.3 h) is planned over the nights of 9–11 December; the remaining milestones keep a buffer of ≈2 weeks before 8 January. If needed, the pre-defined minimum of 5 seeds per cell (80 runs, ≈7.7 h) is used.</td></tr>
+<tr><td><b>Policy change after the proposal</b></td><td>Documented with its evidence (§1, Figure 1) and a threshold rule fixed in code before the pilot data were seen; the original policy remains available and its behaviour is reported.</td></tr>
+<tr><td><b>Single-machine noise</b> (OS, background programs, file sync)</td><td>Fixed container limits, warm-up, randomised order, other containers stopped during runs; CPU variability is monitored per cell (stage A: coefficient of variation of CPU per record 1.3–7.3% per cell). Stage B showed that daytime use of the machine raises CPU per record by up to ≈45% (§3.2), so all remaining runs are executed overnight with the machine otherwise idle.</td></tr>
+<tr><td><b>Adaptive policy may not beat the best fixed trigger</b></td><td>Reported as a finding (e.g. adaptation pays off only under bursty load); the per-restart overhead is measured to explain the outcome.</td></tr>
+<tr><td><b>Implementation errors in the controller</b></td><td>Unit tests for every policy rule and a check of each pilot stage's decision logs. This check found one error in stage B (§3.2): the overload guard selected the fastest <i>band</i> trigger instead of the fastest trigger of the compared set (2 s). It was fixed with a regression test and stage B was re-run; the affected runs are archived, not deleted.</td></tr>
+</table>
+
+<h2>6. Next Steps</h2>
+<table>
+<tr><th style="width:15%">Dates</th><th style="width:7%">MS</th><th>Work</th><th style="width:27%">Deliverable</th></tr>
+<tr><td>7–8 Dec</td><td>M3b</td><td>Repeat stage B overnight on an idle machine; select α; freeze parameters</td><td><code>config/frozen_params.yaml</code> (committed)</td></tr>
+<tr><td>9–14 Dec</td><td>M4</td><td>Main experiment, 160 runs (night runs); re-run invalid runs</td><td>Complete raw results</td></tr>
+<tr><td>15–20 Dec</td><td>M5</td><td>Statistical analysis: CIs, paired tests with Holm, effect sizes, latency–CPU plots; restart overhead analysis</td><td>Results tables and figures</td></tr>
+<tr><td>21 Dec–3 Jan</td><td>M6</td><td>Report draft: results, discussion, threats to validity; buffer</td><td>Complete draft</td></tr>
+<tr><td>4–8 Jan</td><td>M7</td><td>Final revisions and presentation</td><td>Final report and presentation (8 Jan)</td></tr>
+</table>
+
+<h2>7. Code and Data</h2>
+<p>Repository: <a href="https://github.com/yunusbaskan04/capstone-adaptive-streaming">https://github.com/yunusbaskan04/capstone-adaptive-streaming</a>. It contains the full environment (Docker Compose), source code, unit tests, configuration, run plans, every run's metrics (<code>results/runs.jsonl</code>) and per-run samples (<code>runs/</code>), the pilot summaries and the design decision log. The raw NYC TLC files are not stored; <code>scripts/download_data.py</code> retrieves them from the official source.</p>
+
+<p style="margin-top:10px"><b>Use of generative AI:</b> ChatGPT (OpenAI) was used to help structure the original proposal. Claude (Anthropic) was used to help implement and debug the experiment environment and analysis code, to analyse the calibration and pilot measurements, to draft the revised proposal and this report, and to identify the design problem described in §1. All measurements reported here come from runs executed on my own setup. I reviewed the text, the code and the results and take responsibility for the submission, the experiments and the results.</p>
+</body></html>

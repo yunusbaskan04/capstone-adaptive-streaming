@@ -1,0 +1,5 @@
+workload,best_fixed,p95_ref_ms,cpu_ref,candidates
+low,fixed-5,6408.0,296.1689151438462,"fixed-2: p95 4.1s, CPU 644; fixed-5: p95 6.4s, CPU 296; fixed-10: p95 11.2s, CPU 166"
+medium,fixed-5,6787.0,95.01861956914766,"fixed-2: p95 4.5s, CPU 192; fixed-5: p95 6.8s, CPU 95; fixed-10: p95 12.0s, CPU 64"
+high,fixed-5,7273.0,65.44710541100281,"fixed-2: p95 4.9s, CPU 118; fixed-5: p95 7.3s, CPU 65; fixed-10: p95 12.8s, CPU 48"
+bursty,fixed-5,7420.0,116.1821643738895,"fixed-2: p95 5.3s, CPU 240; fixed-5: p95 7.4s, CPU 116; fixed-10: p95 12.5s, CPU 73"

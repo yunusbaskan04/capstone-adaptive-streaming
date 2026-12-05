@@ -1,0 +1,88 @@
+# Experiment configuration. Values marked PILOT are placeholders until the
+# pilot phase; after the pilot they are copied into config/frozen_params.yaml
+# and must not change during the main experiment.
+
+kafka:
+  bootstrap: kafka:9092
+  topic: trips
+  partitions: 4               # Lab 4: ~2x capacity vs 1 partition (one Spark read task per partition)
+
+spark:
+  master: local[4]          # fixed resources for every run (controlled condition)
+  driver_memory: 2g
+  shuffle_partitions: 4
+
+paths:
+  data_dir: /work/data
+  runs_dir: /runs             # checkpoints + Delta output on a Docker volume (fast Linux disk), wiped before each run
+  logs_dir: /work/runs        # events.jsonl + samples.json per run, visible from Windows
+  results: /work/results/runs.jsonl
+
+dataset:
+  # Months of NYC TLC yellow taxi data to use (state these in the report).
+  # High load needs ~22,400/s x 180 s = ~4.0M records per run -> two months.
+  months: ["2024-01", "2024-02"]
+  prepared_rows: 4500000      # one timestamp-ordered slice; every run replays its first n rows
+
+# K-007 (2026-11-15): runs are defined by DURATION, not record count. 300k records lasted
+# only ~13 s at high load (1-2 batches for a 10 s trigger). With a fixed duration, all
+# strategies of one workload+seed still get the identical record stream; record counts
+# differ between workloads, which is fine because metrics are per record.
+run_seconds: 180              # 18 batches for a 10 s trigger; 3 full bursty cycles (period 60 s)
+
+# Lab 3 (2026-11-15): batch time fell ~2.5 s -> ~1.2 s and flattened after ~90 s on a
+# fresh JVM. Warm-up is JVM-level, so a throwaway query runs first; the measured
+# run then starts warm and every record and CPU-second is counted.
+warmup:
+  seconds: 120                # 90 s flattening point + safety margin
+  rate: 500
+  trigger_s: 2
+
+# Lab 4 (2026-11-15), 4 partitions, trigger 2 s, warm JVM: highest rate where batch time stays
+# ~1.5x the trigger and p95 ~6 s (32k/s: batch 3.1 s, p95 6.2 s; 48k/s: 5.4 s, 10.4 s, backlog growing).
+capacity_rps: 32000
+
+workloads:
+  low: 0.10                   # fractions of R (PILOT-calibrated)
+  medium: 0.40
+  high: 0.70
+  bursty: {base: 0.10, peak: 0.90, period_s: 60, burst_s: 15}
+
+# Lab 3 (2026-11-15): a 1 s trigger really ran every ~1.46 s (one batch takes ~1.35 s),
+# so it was replaced by 2 s, which runs at its nominal interval. The adaptive policy
+# chooses from the same set (policy.py DEFAULT_TRIGGERS).
+strategies:
+  fixed-2: {type: fixed, trigger_s: 2}
+  fixed-5: {type: fixed, trigger_s: 5}
+  fixed-10: {type: fixed, trigger_s: 10}
+  adaptive: {type: adaptive}
+
+# Pilot is split in two stages (2026-12-05):
+#   A) fixed strategies only -> best fixed per workload + real backlog/latency distributions
+#   B) adaptive variants below, thresholds set from stage A -> choose alpha (proposal §7)
+# These variants exist ONLY in the pilot; the main phase runs `adaptive` with the frozen policy.
+pilot_policy_variants:
+  adaptive-a0.2: {alpha: 0.2}
+  adaptive-a0.5: {alpha: 0.5}
+  adaptive-a0.8: {alpha: 0.8}
+
+seeds:
+  pilot: [1, 2, 3, 4, 5]
+  main: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110]
+
+monitor_interval_s: 2
+
+policy:                       # derived by scripts/derive_policy.py from pilot stage A (K-008); alpha from stage B
+  signal: "rate"
+  alpha: 0.5
+  rate_low: 6400
+  rate_high: 16933
+  hysteresis: 0.15
+  band_triggers: [5.0, 5.0, 5.0]
+  excess_high_ms: 3148
+  guard_trigger: 2.0
+  cooldown_s: 30
+
+cost:
+  w_latency: 0.5
+  w_cpu: 0.5

@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 2s
+scrape_configs:
+  # The runner publishes port 8000 on the host (docker compose run --service-ports),
+  # and Docker Desktop lets containers reach the host as host.docker.internal.
+  - job_name: capstone-controller
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
