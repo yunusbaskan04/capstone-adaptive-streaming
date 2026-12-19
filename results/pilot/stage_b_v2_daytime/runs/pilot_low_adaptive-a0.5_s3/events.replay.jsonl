@@ -1,0 +1,12 @@
+{"ts": 1796565688.991, "t": 131.022, "c": "replay", "msg": "start: 574,537 records, workload=low, seed=3, planned duration 180s (avg 3,192 rec/s) -> topic 'trips'", "event": "replay_start", "n": 574537, "planned_s": 179.9998036142643}
+{"ts": 1796565706.98, "t": 149.011, "c": "replay", "msg": "sent 57,453/574,537 (9%) - last event_id 57452, 3,195 rec/s so far", "event": "replay_progress", "sent": 57453}
+{"ts": 1796565725.007, "t": 167.038, "c": "replay", "msg": "sent 114,906/574,537 (19%) - last event_id 114905, 3,191 rec/s so far", "event": "replay_progress", "sent": 114906}
+{"ts": 1796565743.023, "t": 185.054, "c": "replay", "msg": "sent 172,359/574,537 (29%) - last event_id 172358, 3,190 rec/s so far", "event": "replay_progress", "sent": 172359}
+{"ts": 1796565761.035, "t": 203.066, "c": "replay", "msg": "sent 229,812/574,537 (39%) - last event_id 229811, 3,190 rec/s so far", "event": "replay_progress", "sent": 229812}
+{"ts": 1796565778.956, "t": 220.988, "c": "replay", "msg": "sent 287,265/574,537 (49%) - last event_id 287264, 3,193 rec/s so far", "event": "replay_progress", "sent": 287265}
+{"ts": 1796565796.949, "t": 238.98, "c": "replay", "msg": "sent 344,718/574,537 (59%) - last event_id 344717, 3,193 rec/s so far", "event": "replay_progress", "sent": 344718}
+{"ts": 1796565814.983, "t": 257.015, "c": "replay", "msg": "sent 402,171/574,537 (69%) - last event_id 402170, 3,192 rec/s so far", "event": "replay_progress", "sent": 402171}
+{"ts": 1796565832.988, "t": 275.019, "c": "replay", "msg": "sent 459,624/574,537 (79%) - last event_id 459623, 3,192 rec/s so far", "event": "replay_progress", "sent": 459624}
+{"ts": 1796565850.922, "t": 292.953, "c": "replay", "msg": "sent 517,077/574,537 (89%) - last event_id 517076, 3,193 rec/s so far", "event": "replay_progress", "sent": 517077}
+{"ts": 1796565868.993, "t": 311.024, "c": "replay", "msg": "sent 574,530/574,537 (99%) - last event_id 574529, 3,192 rec/s so far", "event": "replay_progress", "sent": 574530}
+{"ts": 1796565869.006, "t": 311.038, "c": "replay", "msg": "done: all 574,537 records are in Kafka after 180.0s", "event": "replay_done"}

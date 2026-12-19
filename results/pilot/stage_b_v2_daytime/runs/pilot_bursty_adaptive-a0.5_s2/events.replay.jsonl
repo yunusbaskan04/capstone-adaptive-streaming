@@ -1,0 +1,11 @@
+{"ts": 1796559166.248, "t": 133.636, "c": "replay", "msg": "start: 1,727,890 records, workload=bursty, seed=2, planned duration 180s (avg 9,599 rec/s) -> topic 'trips'", "event": "replay_start", "n": 1727890, "planned_s": 179.9994708248622}
+{"ts": 1796559211.773, "t": 179.161, "c": "replay", "msg": "sent 172,789/1,727,890 (10%) - last event_id 172788, 3,796 rec/s so far", "event": "replay_progress", "sent": 172789}
+{"ts": 1796559217.624, "t": 185.013, "c": "replay", "msg": "sent 345,578/1,727,890 (20%) - last event_id 345577, 6,727 rec/s so far", "event": "replay_progress", "sent": 345578}
+{"ts": 1796559223.859, "t": 191.248, "c": "replay", "msg": "sent 518,367/1,727,890 (30%) - last event_id 518366, 8,999 rec/s so far", "event": "replay_progress", "sent": 518367}
+{"ts": 1796559262.461, "t": 229.85, "c": "replay", "msg": "sent 691,156/1,727,890 (40%) - last event_id 691155, 7,184 rec/s so far", "event": "replay_progress", "sent": 691156}
+{"ts": 1796559276.028, "t": 243.416, "c": "replay", "msg": "sent 863,945/1,727,890 (50%) - last event_id 863944, 7,870 rec/s so far", "event": "replay_progress", "sent": 863945}
+{"ts": 1796559281.982, "t": 249.37, "c": "replay", "msg": "sent 1,036,734/1,727,890 (60%) - last event_id 1036733, 8,958 rec/s so far", "event": "replay_progress", "sent": 1036734}
+{"ts": 1796559304.303, "t": 271.692, "c": "replay", "msg": "sent 1,209,523/1,727,890 (70%) - last event_id 1209522, 8,762 rec/s so far", "event": "replay_progress", "sent": 1209523}
+{"ts": 1796559333.645, "t": 301.033, "c": "replay", "msg": "sent 1,382,312/1,727,890 (80%) - last event_id 1382311, 8,258 rec/s so far", "event": "replay_progress", "sent": 1382312}
+{"ts": 1796559339.783, "t": 307.172, "c": "replay", "msg": "sent 1,555,101/1,727,890 (90%) - last event_id 1555100, 8,962 rec/s so far", "event": "replay_progress", "sent": 1555101}
+{"ts": 1796559346.26, "t": 313.649, "c": "replay", "msg": "done: all 1,727,890 records are in Kafka after 180.0s", "event": "replay_done"}

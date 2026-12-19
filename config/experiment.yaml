@@ -74,7 +74,7 @@ monitor_interval_s: 2
 
 policy:                       # derived by scripts/derive_policy.py from pilot stage A (K-008); alpha from stage B
   signal: "rate"
-  alpha: 0.5
+  alpha: 0.2                  # V-003: chosen in pilot B (night rerun, 2026-12-16)
   rate_low: 6400
   rate_high: 16933
   hysteresis: 0.15

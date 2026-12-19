@@ -4,6 +4,13 @@
 
 ---
 
+## V-003 · Pilot B (gece tekrarı) ve α seçimi: α = 0,2 (2026-12-19)
+- **Veri:** B, 2026-12-16 gecesi boş makinede aynı plan ve seed'lerle (1–5) yeniden koşuldu: 60/60 geçerli, 0 kayıp / 0 tekrar. Gündüz koşusu (makine kullanımdayken CPU 1,05–1,47× şişmişti) `results/pilot/stage_b_v2_daytime/` altına arşivlendi, seçimde kullanılmadı.
+- **Sonuç (ortalama cost, `results/pilot/alpha_choice.csv`):** α0.2 0,947 · α0.5 0,949 · α0.8 0,952. Restart yalnızca bursty + α0.8'de (0,4/koşu); diğer tüm koşular %100 5 sn'de kaldı.
+- **Karar:** α = 0,2. K-008'deki kural (en düşük ortalama cost) bunu seçiyor; gündüz koşusunda da en iyisiydi ve en az restart yapan değer. α'lar arasındaki fark gürültü düzeyinde, seçim sonucu pratikte etkilemiyor.
+- **Uyarı (rapora girecek):** Bant trigger'ları [5, 5, 5] olduğu için adaptif politika, fren devreye girmedikçe fiilen sabit 5 sn'dir. B'de adaptif cost'unun fixed-5'ten (~1,00) ~%5 düşük çıkması, A (5–6 Ara) ile B (16 Ara) arasındaki ölçüm kaymasıyla açıklanması en olası farktır; politika kazancı olarak yorumlanmaz. Ana deneyde dört strateji aynı seed ile eşleştirilmiş ve rastgele sırada koşulduğundan bu kayma karşılaştırmaya girmez.
+- **Dondurma:** Diğer politika parametreleri (`derive_policy.py` çıktısı + `guard_trigger: 2,0`) değişmedi; `config/frozen_params.yaml` bu kararla oluşturuldu.
+
 ## V-002 · Pilot A sonucu ve pilot B'deki aşırı yük freni hatası (2026-12-06)
 - **Pilot A:** 60/60 koşu geçerli. Dört yükte de en iyi sabit trigger 5 sn (cost 1,00; 2 sn 1,21–1,42, 10 sn 1,15–1,25). Aynı hücredeki CPU değişkenlik katsayısı %1–7. `derive_policy.py` kurala göre şunları üretti: bant trigger'ları [5, 5, 5], `rate_low` 6400, `rate_high` 16933, `excess_high_ms` 3148 (`results/pilot/derived_policy.json`).
 - **Hata:** Fren hedefi kodda `min(band_triggers)` idi. K-008 ve K-006'ya göre hedef karşılaştırılan setin en hızlı trigger'ı, yani 2 sn olmalıydı. Bantların hepsi 5 sn olunca fren 40 kez devreye girdiği halde trigger 5 sn'de kaldı. B'nin 60 koşusu (hepsi geçerli) fiilen sabit 5 sn'nin tekrarı oldu: cost 0,98–1,03, α'lar arasında fark yok.

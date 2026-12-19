@@ -1,0 +1,20 @@
+﻿2026-12-16 21:49:41  watch started for container 'capstone-pilot-b2' (max 10 h)
+2026-12-16 21:49:41  power: AC sleep=never, hibernate=never, lid=do nothing
+2026-12-17 03:28:03  finished: container exited (exit code: 0)
+2026-12-17 03:28:03    |   "max_backlog": 22648,
+2026-12-17 03:28:03    |   "drain_s": 4.344,
+2026-12-17 03:28:03    |   "restarts": 0,
+2026-12-17 03:28:03    |   "restart_s_total": 0,
+2026-12-17 03:28:03    |   "recovery_s_total": 0,
+2026-12-17 03:28:03    |   "missing": 0,
+2026-12-17 03:28:03    |   "duplicates": 0,
+2026-12-17 03:28:03    |   "out_of_range": 0,
+2026-12-17 03:28:03    |   "aggregates_match": true,
+2026-12-17 03:28:03    |   "batch_cpu_per_m": 8.21531076327552,
+2026-12-17 03:28:03    |   "timed_out": false,
+2026-12-17 03:28:03    |   "run_seconds": 180,
+2026-12-17 03:28:03    |   "valid": true,
+2026-12-17 03:28:03    |   "finished_at": "2026-12-17T00:27:58"
+2026-12-17 03:28:03    | }
+2026-12-17 03:28:03  power settings restored
+2026-12-17 03:28:03  shutting down in 300 s (cancel: shutdown /a)

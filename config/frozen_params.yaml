@@ -1,0 +1,44 @@
+frozen_at: '2026-12-19T20:54:01'
+capacity_rps: 32000
+workloads:
+  low: 0.1
+  medium: 0.4
+  high: 0.7
+  bursty:
+    base: 0.1
+    peak: 0.9
+    period_s: 60
+    burst_s: 15
+policy:
+  signal: rate
+  alpha: 0.2
+  rate_low: 6400
+  rate_high: 16933
+  hysteresis: 0.15
+  band_triggers:
+  - 5.0
+  - 5.0
+  - 5.0
+  excess_high_ms: 3148
+  guard_trigger: 2.0
+  cooldown_s: 30
+cost:
+  w_latency: 0.5
+  w_cpu: 0.5
+best_fixed:
+  low:
+    strategy: fixed-5
+    p95_ref_ms: 6408.0
+    cpu_ref: 296.1689151438462
+  medium:
+    strategy: fixed-5
+    p95_ref_ms: 6787.0
+    cpu_ref: 95.01861956914766
+  high:
+    strategy: fixed-5
+    p95_ref_ms: 7273.0
+    cpu_ref: 65.44710541100281
+  bursty:
+    strategy: fixed-5
+    p95_ref_ms: 7420.0
+    cpu_ref: 116.1821643738895
