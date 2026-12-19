@@ -1,4 +1,4 @@
-frozen_at: '2026-12-19T20:54:01'
+frozen_at: '2026-12-19T21:24:11'
 capacity_rps: 32000
 workloads:
   low: 0.1
@@ -9,6 +9,25 @@ workloads:
     peak: 0.9
     period_s: 60
     burst_s: 15
+strategies:
+  fixed-2:
+    type: fixed
+    trigger_s: 2
+  fixed-5:
+    type: fixed
+    trigger_s: 5
+  fixed-10:
+    type: fixed
+    trigger_s: 10
+  adaptive:
+    type: adaptive
+  adaptive-cpu:
+    type: adaptive
+    policy:
+      band_triggers:
+      - 10.0
+      - 5.0
+      - 5.0
 policy:
   signal: rate
   alpha: 0.2
@@ -42,3 +61,24 @@ best_fixed:
     strategy: fixed-5
     p95_ref_ms: 7420.0
     cpu_ref: 116.1821643738895
+cost_secondary:
+  w_latency: 0.3
+  w_cpu: 0.7
+  strategy: adaptive-cpu
+best_fixed_secondary:
+  low:
+    strategy: fixed-10
+    p95_ref_ms: 11222.0
+    cpu_ref: 166.30478208758188
+  medium:
+    strategy: fixed-5
+    p95_ref_ms: 6787.0
+    cpu_ref: 95.01861956914766
+  high:
+    strategy: fixed-5
+    p95_ref_ms: 7273.0
+    cpu_ref: 65.44710541100281
+  bursty:
+    strategy: fixed-10
+    p95_ref_ms: 12475.0
+    cpu_ref: 73.23043346300081

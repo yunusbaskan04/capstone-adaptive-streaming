@@ -10,10 +10,16 @@ Rule
   guard_trigger        : fastest trigger of the compared fixed set (2 s), used by the overload guard
   hysteresis 0.15, cooldown 30 s : fixed a priori (bursty period 60 s, bursts 15 s)
   alpha                : chosen in stage B among pilot_policy_variants
-    PYTHONPATH=src python scripts/derive_policy.py            (host; no Spark needed)
+
+Secondary cost scenario (K-009, 2026-12-20): the same rule with other cost weights, e.g. CPU-weighted 0.3/0.7.
+It only prints and saves the derived parameters (results/pilot/derived_policy_w<lat>.json); the `policy:` block
+of config/experiment.yaml (primary scenario) is not touched.
+    PYTHONPATH=src python scripts/derive_policy.py                    (primary; host, no Spark needed)
+    PYTHONPATH=src python scripts/derive_policy.py --w-latency 0.3    (secondary scenario, report only)
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import re
@@ -27,7 +33,12 @@ STEADY = ["low", "medium", "high"]
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--w-latency", type=float, help="cost weight of latency for a secondary scenario (CPU gets 1 - it)")
+    a = ap.parse_args()
     cfg = load_config()
+    secondary = a.w_latency is not None
+    w_lat = a.w_latency if secondary else cfg["cost"]["w_latency"]
     R, w = cfg["capacity_rps"], cfg["workloads"]
     rows = [json.loads(l) for l in (ROOT / "results" / "runs.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     rows = [r for r in rows if r["phase"] == "pilot" and r["strategy"].startswith("fixed") and r["valid"]]
@@ -40,7 +51,7 @@ def main() -> None:
             if len(rs) < 3:
                 raise SystemExit(f"stage A incomplete: {wl}/{s} has {len(rs)} valid runs (need >= 3)")
             cand[s] = (statistics.median(r["p95_ms"] for r in rs), statistics.median(r["cpu_per_m"] for r in rs))
-        best = select_best_fixed(cand)
+        best = select_best_fixed(cand, w_lat, 1 - w_lat)
         t = float(cfg["strategies"][best]["trigger_s"])
         triggers.append(t)
         ex = []
@@ -64,6 +75,15 @@ def main() -> None:
         "guard_trigger": min(float(s["trigger_s"]) for s in cfg["strategies"].values() if "trigger_s" in s),
         "cooldown_s": 30,
     }
+    out = ROOT / "results" / "pilot"
+    out.mkdir(parents=True, exist_ok=True)
+    if secondary:
+        f = out / f"derived_policy_w{w_lat:g}.json"
+        f.write_text(json.dumps({**pol, "w_latency": w_lat, "w_cpu": round(1 - w_lat, 6),
+                                 "median_excess_ms": dict(zip(STEADY, excess))}, indent=2))
+        print(json.dumps(pol, indent=2))
+        print(f"secondary scenario -> {f} (config/experiment.yaml not changed)")
+        return
     block = "policy:                       # derived by scripts/derive_policy.py from pilot stage A (K-008); alpha from stage B\n" + \
         "".join(f"  {k}: {json.dumps(v) if isinstance(v, (list, str)) else v}\n" for k, v in pol.items())
     p = ROOT / "config" / "experiment.yaml"
@@ -72,8 +92,6 @@ def main() -> None:
     if new == text:
         raise SystemExit("policy block not found in config/experiment.yaml")
     p.write_text(new, encoding="utf-8")
-    out = ROOT / "results" / "pilot"
-    out.mkdir(parents=True, exist_ok=True)
     (out / "derived_policy.json").write_text(json.dumps({**pol, "median_excess_ms": dict(zip(STEADY, excess))}, indent=2))
     print(json.dumps(pol, indent=2))
 

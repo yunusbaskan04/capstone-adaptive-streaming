@@ -77,6 +77,13 @@ class CostTest(unittest.TestCase):
         cand = {"fixed-1": (1500, 400), "fixed-5": (1700, 90), "fixed-10": (5000, 75)}
         self.assertEqual(select_best_fixed(cand), "fixed-5")
 
+    def test_weights_change_best_fixed(self):
+        # pilot A medians, low workload (p95 ms, CPU-s per 1M): equal weights pick 5 s,
+        # the CPU-weighted secondary scenario (K-009) picks 10 s
+        cand = {"fixed-2": (4090, 643.7), "fixed-5": (6408, 296.2), "fixed-10": (11222, 166.3)}
+        self.assertEqual(select_best_fixed(cand), "fixed-5")
+        self.assertEqual(select_best_fixed(cand, 0.3, 0.7), "fixed-10")
+
     def test_weights_must_sum_to_one(self):
         with self.assertRaises(ValueError):
             composite_cost(1, 1, 1, 1, 0.6, 0.6)
@@ -192,6 +199,14 @@ class RateBandPolicyTest(unittest.TestCase):
         p = self.policy()
         p.observe(40, 25000, None)
         self.assertFalse(p.observe(50, 3000, None).switched)
+
+    def test_cpu_scenario_bands_switch_between_10_and_5(self):
+        # K-009 adaptive-cpu: [10, 5, 5]; alternating low/high arrival rate must move between 10 s and 5 s
+        p = self.policy(band_triggers=[10, 5, 5], guard_trigger=2.0)
+        self.assertEqual(p.observe(40, 3200, None).trigger_s, 10.0)
+        d = p.observe(80, 28800, None)
+        self.assertEqual((d.trigger_s, d.switched), (5.0, True))
+        self.assertEqual(p.observe(120, 3200, None).trigger_s, 10.0)
 
     def test_factory_and_validation(self):
         from capstone.policy import AdaptivePolicy, RateBandPolicy, make_policy

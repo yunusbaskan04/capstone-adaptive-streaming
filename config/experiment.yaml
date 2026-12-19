@@ -56,6 +56,9 @@ strategies:
   fixed-5: {type: fixed, trigger_s: 5}
   fixed-10: {type: fixed, trigger_s: 10}
   adaptive: {type: adaptive}
+  # K-009 (2026-12-20): secondary, CPU-weighted cost scenario (w_latency 0.3 / w_cpu 0.7). Same policy and alpha,
+  # band triggers derived by the K-008 rule under those weights (scripts/derive_policy.py --w-latency 0.3).
+  adaptive-cpu: {type: adaptive, policy: {band_triggers: [10.0, 5.0, 5.0]}}
 
 # Pilot is split in two stages (2026-12-05):
 #   A) fixed strategies only -> best fixed per workload + real backlog/latency distributions
@@ -86,3 +89,10 @@ policy:                       # derived by scripts/derive_policy.py from pilot s
 cost:
   w_latency: 0.5
   w_cpu: 0.5
+
+# K-009: secondary scenario; scores fixed-* and adaptive-cpu with these weights against its own best fixed.
+# The primary analysis (cost above, `adaptive`) is unchanged.
+cost_secondary:
+  w_latency: 0.3
+  w_cpu: 0.7
+  strategy: adaptive-cpu

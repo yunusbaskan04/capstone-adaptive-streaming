@@ -4,6 +4,19 @@
 
 ---
 
+## K-009 · İkincil, CPU ağırlıklı cost senaryosu ve seed bloklu ana deney sırası (2026-12-20)
+- **Sorun (Round 1 geri bildirimi, madde 4 ve 6):** Eşit ağırlıkta (0,5/0,5) dört yükte de en iyi sabit trigger 5 sn olduğundan bantlar [5, 5, 5] oldu. Adaptif politika yalnızca fren devreye girince farklılaşıyor. Fren, gece B'de α=0,2 ile 20 koşunun hiçbirinde devreye girmedi (0 restart). Pilot A'nın fixed-5 koşularında ham gecikme fazlası 3148 ms'yi örneklerin şu kadarında aştı: low %0, medium %0,4, high %6,6, bursty %1,3. EWMA bu tek tük aşımları yumuşattığından fren tetiklenmedi. Yani birincil senaryoda ana deneyin adaptif kolu, fixed-5 ile aynı şeyi ölçer.
+- **Ağırlık duyarlılığı (pilot A medyanları, `select_best_fixed`):** 0,7/0,3 ve 0,5/0,5 ağırlıklarında dört yükte de 5 sn kazanıyor. 0,3/0,7 ağırlığında ise low ve bursty'de 10 sn, medium ve high'da 5 sn kazanıyor. Medium'da fark çok küçük (cost 1,001 / 1,000).
+- **Karar (kullanıcı onayı 2026-12-19):** Birincil analiz değişmedi: 0,5/0,5 ağırlık, `adaptive` stratejisi, frozen politika ve α=0,2. Buna ek olarak ikincil bir senaryo tanımlandı ve ana deney koşulmadan önce donduruldu. İkincil senaryonun ayrıntıları şöyle:
+  - Ağırlık 0,3/0,7.
+  - Strateji `adaptive-cpu`: aynı politika ve α, bant trigger'ları ise K-008 kuralıyla bu ağırlıklarda türetildi (`derive_policy.py --w-latency 0.3` → [10, 5, 5]; fren eşiği değişmedi, 3148 ms).
+  - Kendi en iyi sabit referansı var (`best_fixed_secondary`).
+  - Kendi Holm ailesi var (`analyze.py`, `scenario_cpu`).
+- **Neden:** Ağırlık duyarlılığı proposal'da zaten söz verilmişti. Bantların ayrıştığı tek senaryo bu olduğu için, araştırma sorusu ancak burada politikanın gerçekten trigger değiştirdiği koşullarda test edilebiliyor. Bantlar ve eşik elle seçilmedi, önceden yazılmış kuralla türetildi.
+- **Ana deney sırası:** Ana deney 4 yük × 5 strateji × 10 seed = 200 koşu (~19 sa) olacak. Koşular seed bloklarına göre sıralanıyor: seed'lerin sırası rastgele, her seed'in 20 koşusu da kendi bloğu içinde rastgele. Gerekçe: pilot geceleri arasında ~%5 ölçüm kayması görüldü. Ana deney birden fazla geceye yayılacağı için, aynı yük ve seed'deki eşleştirilmiş koşuların aynı gecede kalması gerekiyor.
+- **Ayrıca:** Eşleştirilmiş testlerin yanında, en az bir kez trigger değiştiren koşular ayrıca raporlanacak (`switched`, Round 1 geri bildirimi madde 9).
+- **Deneme koşusu (yalnızca işlevsel kontrol, analize girmez):** `scripts/smoke_cpu_scenario.sh`, low ve bursty yüklerinde check fazında, seed 997 ile koşulacak.
+
 ## V-003 · Pilot B (gece tekrarı) ve α seçimi: α = 0,2 (2026-12-19)
 - **Veri:** B, 2026-12-16 gecesi boş makinede aynı plan ve seed'lerle (1–5) yeniden koşuldu: 60/60 geçerli, 0 kayıp / 0 tekrar. Gündüz koşusu (makine kullanımdayken CPU 1,05–1,47× şişmişti) `results/pilot/stage_b_v2_daytime/` altına arşivlendi, seçimde kullanılmadı.
 - **Sonuç (ortalama cost, `results/pilot/alpha_choice.csv`):** α0.2 0,947 · α0.5 0,949 · α0.8 0,952. Restart yalnızca bursty + α0.8'de (0,4/koşu); diğer tüm koşular %100 5 sn'de kaldı.
