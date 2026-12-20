@@ -4,6 +4,16 @@
 
 ---
 
+## V-004 · Ana deney 1. gece: elektrik kesintisi ve eksik koşular (2026-12-20)
+- **Ne oldu:** Ana deney 01:31'de başladı. 08:53'te güç kaynağı değişti; büyük olasılıkla elektrik kesildi (Windows olayı Kernel-Power 105). Laptop pile geçti ve 21 sn sonra uykuya girdi, 11:10'a kadar uyudu. Sebep: night_watch yalnızca prizdeki (AC) uyku ayarlarını kapatıyordu, pilde 5 dk uyku ayarı geçerliydi.
+- **Sonuç:** 78 koşu kaydedildi, 77'si geçerli. Seed 101, 107 ve 103 tamamlandı, seed 104'te 18/20.
+  - `main_bursty_fixed-2_s104` geçersiz: uyku nedeniyle zaman aşımı, 103.366 kayıp kayıt.
+  - `main_high_adaptive_s104` ve `main_bursty_adaptive-cpu_s104` hiç koşulmadı. 11:15'te kullanıcı makinedeyken deney elle durduruldu; yarım kalan koşu kayda geçmedi.
+- **Karar (kullanıcı):** Seed 104 bloğunun tamamı tekrarlanmayacak, takvim buna izin vermiyor. Yalnızca eksik 2 koşu ve geçersiz koşunun tekrarı ikinci gecenin başında koşulacak. Bu 3 eşleştirmenin kolları iki geceye bölünmüş olacak; raporda bu belirtilecek. Geçersiz satır `runs.jsonl`'da kalıyor (analize girmez, raporda sayılır), logları `runs/<run_id>__invalid1/` altında.
+- **Düzeltmeler:**
+  - `night_watch.ps1`: pilde de uykuyu ve hazırda bekletmeyi kapatıyor, ayrıca "system required" isteği gönderiyor. Elektrik giderse koşan deneyi hemen durduruyor, çünkü pildeki koşu farklı CPU güç politikasıyla ölçülürdü. Elektrik 5 dk boyunca geri gelirse ve kalan bütçeye bir seed bloğu (~2 sa) sığıyorsa planı kaldığı yerden yeniden başlatıyor. Pil %15'in altına düşerse kapatıyor.
+  - `run_plan.py`: geçersiz koşuyu en fazla bir kez yeniden deniyor.
+
 ## K-009 · İkincil, CPU ağırlıklı cost senaryosu ve seed bloklu ana deney sırası (2026-12-20)
 - **Sorun (Round 1 geri bildirimi, madde 4 ve 6):** Eşit ağırlıkta (0,5/0,5) dört yükte de en iyi sabit trigger 5 sn olduğundan bantlar [5, 5, 5] oldu. Adaptif politika yalnızca fren devreye girince farklılaşıyor. Fren, gece B'de α=0,2 ile 20 koşunun hiçbirinde devreye girmedi (0 restart). Pilot A'nın fixed-5 koşularında ham gecikme fazlası 3148 ms'yi örneklerin şu kadarında aştı: low %0, medium %0,4, high %6,6, bursty %1,3. EWMA bu tek tük aşımları yumuşattığından fren tetiklenmedi. Yani birincil senaryoda ana deneyin adaptif kolu, fixed-5 ile aynı şeyi ölçer.
 - **Ağırlık duyarlılığı (pilot A medyanları, `select_best_fixed`):** 0,7/0,3 ve 0,5/0,5 ağırlıklarında dört yükte de 5 sn kazanıyor. 0,3/0,7 ağırlığında ise low ve bursty'de 10 sn, medium ve high'da 5 sn kazanıyor. Medium'da fark çok küçük (cost 1,001 / 1,000).
