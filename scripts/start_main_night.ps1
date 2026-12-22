@@ -6,11 +6,13 @@
 # 3) starts night_watch.ps1 detached: keeps the PC awake (AC and battery), stops the runs while on battery
 #    and resumes them when power is back, restores power settings and shuts down when done.
 # -NoWatch: only (re)start the container; used by night_watch.ps1 itself after a power loss.
+# -NoShutdown: leave the PC on when the runs are done (power settings are still restored).
 param(
     [double]$Hours = 8.5,
     [int]$SettleSeconds = 300,
     [string]$Container = "capstone-main",
-    [switch]$NoWatch
+    [switch]$NoWatch,
+    [switch]$NoShutdown
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -34,6 +36,7 @@ $planHours = $Hours + $SettleSeconds / 3600
 $maxHours = [math]::Ceiling($planHours + 1)
 $watch = Join-Path $repo "scripts\night_watch.ps1"
 $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$watch`" -Container $Container -MaxHours $maxHours -PlanHours $planHours"
+if ($NoShutdown) { $cmd += " -NoShutdown" }
 $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
 if ($r.ReturnValue -ne 0) { throw "night_watch did not start (code $($r.ReturnValue))" }
 Write-Output "night_watch started (pid $($r.ProcessId), max $maxHours h, plan budget $planHours h)"

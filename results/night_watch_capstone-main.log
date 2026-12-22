@@ -21,3 +21,25 @@
 2026-12-21 07:53:00    | time budget: seed 106 block (20 runs, ~112 min) would end after 8.5 h; stopping with 40 runs left
 2026-12-21 07:53:01  power settings restored
 2026-12-21 07:53:01  shutting down in 300 s (cancel: shutdown /a)
+2026-12-22 06:16:45  watch started for container 'capstone-main' (max 7 h, plan budget 5.08333333333333 h)
+2026-12-22 06:16:46  power: AC+DC sleep=never, hibernate=never, lid=do nothing, system-required request set
+2026-12-22 06:18:27  watch started for container 'capstone-main' (max 6.97 h, plan budget 5.06 h)
+2026-12-22 06:18:28  power: AC+DC sleep=never, hibernate=never, lid=do nothing, system-required request set
+2026-12-22 10:04:57  finished: container exited (exit code: 0)
+2026-12-22 10:04:57    |   "max_backlog": 21912,
+2026-12-22 10:04:57    |   "drain_s": 2.281,
+2026-12-22 10:04:57    |   "restarts": 0,
+2026-12-22 10:04:57    |   "restart_s_total": 0,
+2026-12-22 10:04:57    |   "recovery_s_total": 0,
+2026-12-22 10:04:57    |   "missing": 0,
+2026-12-22 10:04:57    |   "duplicates": 0,
+2026-12-22 10:04:57    |   "out_of_range": 0,
+2026-12-22 10:04:57    |   "aggregates_match": true,
+2026-12-22 10:04:57    |   "batch_cpu_per_m": 9.16953214546188,
+2026-12-22 10:04:57    |   "timed_out": false,
+2026-12-22 10:04:57    |   "run_seconds": 180,
+2026-12-22 10:04:57    |   "valid": true,
+2026-12-22 10:04:57    |   "finished_at": "2026-12-22T07:04:40"
+2026-12-22 10:04:57    | }
+2026-12-22 10:04:58  power settings restored
+2026-12-22 10:04:58  shutting down in 300 s (cancel: shutdown /a)
