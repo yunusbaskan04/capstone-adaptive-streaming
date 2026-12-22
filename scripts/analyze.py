@@ -10,7 +10,6 @@ and that scenario's own best-fixed references; its own Holm family. Rows also ca
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pandas as pd
 
@@ -24,7 +23,7 @@ def main() -> None:
     if "frozen" not in cfg:
         raise SystemExit("frozen_params.yaml missing")
     best, w = cfg["frozen"]["best_fixed"], cfg["frozen"]["cost"]
-    df = pd.DataFrame(json.loads(l) for l in Path(cfg["paths"]["results"]).read_text().splitlines() if l.strip())
+    df = pd.DataFrame(json.loads(l) for l in (ROOT / "results" / "runs.jsonl").read_text().splitlines() if l.strip())
     df = df[df.phase == "main"]
     invalid = df[~df.valid]
     if len(invalid):

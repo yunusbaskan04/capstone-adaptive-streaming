@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Final Report, Full Draft (Round 2) - Yunus Başkan</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1c2230; }
+h1 { font-size: 19pt; color: #1b3a5c; text-align: center; margin: 4px 0 2px; line-height: 1.15; }
+.kicker { text-align: center; color: #5b6b7f; letter-spacing: .08em; font-size: 9pt; margin-top: 0; }
+.subtitle { text-align: center; color: #5b6b7f; font-size: 11pt; margin: 2px 0 10px; }
+h2 { font-size: 12.5pt; color: #1b3a5c; margin: 14px 0 4px; border-bottom: 1px solid #c9d3df; padding-bottom: 2px; }
+h3 { font-size: 10.5pt; color: #2b5d8a; margin: 9px 0 3px; }
+h2, h3 { page-break-after: avoid; }
+p { margin: 4px 0; text-align: justify; }
+table { border-collapse: collapse; width: 100%; margin: 5px 0 7px; font-size: 8.4pt; }
+th { background: #1b3a5c; color: #fff; text-align: left; padding: 4px 5px; }
+td { border: 1px solid #d5dde7; padding: 3px 5px; vertical-align: top; }
+tr:nth-child(even) td { background: #f5f8fb; }
+td.n { text-align: right; white-space: nowrap; }
+.meta td:first-child { background: #eef3f8; font-weight: 600; width: 22%; }
+.box { border: 1px solid #1b3a5c; background: #eef3f8; padding: 6px 9px; margin: 6px 0; page-break-inside: avoid; }
+pre { background: #f5f8fb; border: 1px solid #d5dde7; padding: 6px 8px; font-family: Consolas, monospace; font-size: 8.1pt; line-height: 1.32; white-space: pre-wrap; margin: 5px 0; page-break-inside: avoid; }
+.note, figcaption { color: #5b6b7f; font-size: 8.3pt; }
+figure { margin: 6px 0 8px; text-align: center; page-break-inside: avoid; }
+figure img { max-width: 100%; }
+figcaption { text-align: justify; margin-top: 2px; }
+ul { margin: 3px 0 4px 18px; padding: 0; } li { margin: 2px 0; }
+code { font-family: Consolas, monospace; font-size: 8.6pt; }
+.ok { color: #1a7f37; font-weight: 600; }
+.partial { background: #fff1d6; color: #7a4b00; border: 1px solid #e3b35c; font-size: 7.4pt; font-weight: 600; padding: 0 4px; border-radius: 3px; }
+.refs p { padding-left: 16px; text-indent: -16px; font-size: 8.6pt; text-align: left; }
+table, tr { page-break-inside: avoid; }
+</style></head><body>
+
+<p class="kicker">CAPSTONE FINAL REPORT · FULL DRAFT (ROUND 2)</p>
+<h1>Cost-Aware Adaptive Trigger Control<br>for Variable Streaming Workloads</h1>
+<p class="subtitle">An experimental study using Apache Spark Structured Streaming</p>
+<table class="meta">
+<tr><td>Student</td><td>Yunus Başkan (2211051009)</td></tr>
+<tr><td>Date</td><td>22 December 2026</td></tr>
+<tr><td>Repository</td><td><a href="https://github.com/yunusbaskan04/capstone-adaptive-streaming">github.com/yunusbaskan04/capstone-adaptive-streaming</a></td></tr>
+<tr><td>Status</td><td><b>Main experiment complete: {{N_VALID}} of 200 runs valid ({{N_SEEDS}} seeds per cell).</b> All results in §5 are final. Still open: the re-check of capacity R (§9, Remaining Work).</td></tr>
+</table>
+
+<h2>Abstract</h2>
+<p>A Spark Structured Streaming query runs at a fixed micro-batch trigger: a short trigger gives low latency but spends more CPU, and a long one does the opposite. This project tests whether a simple adaptive policy, which must restart the query to change its trigger, achieves a lower pre-defined latency–CPU cost than the best fixed trigger. NYC taxi records were replayed through Kafka into Delta Lake under low, medium, high and bursty load on one machine, with seed-paired runs and a correctness check after every run. In {{N_VALID}} valid main runs ({{N_SEEDS}} seeds per cell), the answer is no. With equal weights, 5 s was the best fixed trigger at every load, so the policy never switched and only reproduced fixed 5 s. In a secondary, CPU-weighted scenario the policy did switch, but it did not beat the best fixed trigger in any workload and was clearly worse under low and bursty load. Under bursts, a 30 s cooldown made the policy react too late to 15 s bursts. Restarting was safe: no record was lost or duplicated in any valid run.</p>
+
+<h2>1. Introduction</h2>
+<p>Data streams rarely arrive at a constant rate. In a micro-batch engine the trigger interval sets how long records wait before they are processed, and every batch also pays a roughly fixed cost for planning, offset handling and commit. A short trigger therefore buys latency with CPU. One fixed value may not suit both quiet and busy periods, which makes adaptation attractive. In Spark Structured Streaming, however, the trigger of a running query cannot be changed: each adaptation is a stop and a restart from the same checkpoint.</p>
+<div class="box"><b>Research question.</b> Under variable workloads, can an EWMA-based adaptive trigger policy achieve a lower pre-defined latency–CPU cost than the best fixed trigger configuration for each workload, after accounting for the overhead of the query restarts it requires?</div>
+<p>The contribution is empirical: a reproducible, paired evaluation of a transparent restart-based policy on one machine, including the cost of adaptation itself and a check of data correctness after every run. The result is negative, and §6 explains why.</p>
+
+<h2>2. Related Work</h2>
+<p>Fragkoulis et al. (2024) survey the evolution of stream processing systems. Karimov et al. (2018) and van Dongen and Van den Poel (2020) benchmark streaming frameworks under comparable workloads and metrics, which motivates the controlled measurement used here.</p>
+<p><b>Adaptive batch sizing.</b> Das et al. (2014) adapt the batch interval inside a modified Spark Streaming. Their controller reads the batch intervals and processing times of recent jobs and uses a fixed-point iteration with a slack factor to choose the next interval. <b>Scaling.</b> Dhalion (Floratou et al., 2017) applies symptom–diagnosis–resolution policies to Heron topologies. DS2 (Kalavri et al., 2018) derives true processing rates from instrumentation and sets the parallelism of all operators in one decision; its authors note that the savepoint-and-redeploy mechanism took tens of seconds in Flink.</p>
+<table>
+<tr><th>Work</th><th>What is adapted</th><th>Decision basis</th><th>Cost of adaptation</th></tr>
+<tr><td>Das et al. 2014</td><td>Batch interval, on the fly, modified Spark Streaming</td><td>Recent batch processing times; fixed-point iteration</td><td>No restart; objective is latency and stability</td></tr>
+<tr><td>Dhalion 2017</td><td>Parallelism, resources, placement (Heron)</td><td>Symptoms → diagnosis → resolution</td><td>Reconfiguration; not measured in a comparable setup</td></tr>
+<tr><td>DS2 2018</td><td>Operator parallelism (Flink, Timely, Heron)</td><td>Instrumented true rates and a performance model</td><td>Savepoint and redeploy (tens of seconds in Flink)</td></tr>
+<tr><td><b>This project</b></td><td>Trigger interval of an unmodified engine, via restart</td><td><b>EWMA of the Kafka arrival rate (load band) and of the latency excess (overload guard)</b>, with hysteresis and cooldown</td><td>Measured per restart; lost and duplicated records checked</td></tr>
+</table>
+<p><b>Excess signal compared with Das et al.</b> Both use feedback from completed batches. Das et al. use processing time to compute the next interval continuously. Here the excess (batch p95 latency minus trigger) also reflects processing and queueing delay, but it is only compared with one threshold and acts as a safety guard; the normal choice comes from the arrival rate. The policy is easier to inspect, but it can only pick from three triggers, and its guard reacts only after an overload has become visible in a committed batch.</p>
+
+<h2>3. System and Policy</h2>
+<h3>3.1 Pipeline</h3>
+<p>A seeded generator replays timestamp-ordered taxi trips into Kafka (3.8.0, 4 partitions). Spark Structured Streaming (3.5.3, <code>local[4]</code>, 4 CPUs / 4 GB) applies a fixed transformation and writes to Delta Lake (3.2.1) through <code>foreachBatch</code>. Writes are idempotent (<code>txnAppId</code>/<code>txnVersion</code> = batch id), so a batch repeated after a restart is not stored twice. A controller samples Kafka and Spark every 2 s, runs the policy and logs every decision. Prometheus and Grafana provide live monitoring. All components run in Docker on one computer (Intel i5-11400H, 16 GB RAM, Windows 11).</p>
+<h3>3.2 Adaptive policy</h3>
+<pre>rate   = records/s arriving in Kafka            excess = p95 of the last batch - current trigger
+every 2 s:
+    ewma_rate &lt;- alpha*rate + (1-alpha)*ewma_rate
+    if a NEW batch committed: ewma_excess &lt;- alpha*excess + (1-alpha)*ewma_excess
+    band: move up if ewma_rate > boundary*(1+h), down if ewma_rate &lt; boundary*(1-h)
+    if now - last_switch &lt; cooldown:  keep the current trigger
+    elif ewma_excess > excess_high:   target = guard trigger
+    else:                             target = trigger of the band
+    if target != current: restart from the SAME checkpoint; log restart and recovery time</pre>
+<table>
+<tr><th>Frozen parameter</th><th>Value</th><th>How it was chosen</th></tr>
+<tr><td>Band boundaries</td><td>6,400 and 16,933 records/s</td><td>Geometric means of neighbouring steady rates</td></tr>
+<tr><td>Band triggers, <code>adaptive</code></td><td>5 / 5 / 5 s</td><td>Best fixed trigger of low / medium / high in pilot A, weights 0.5/0.5</td></tr>
+<tr><td>Band triggers, <code>adaptive-cpu</code></td><td>10 / 5 / 5 s</td><td>Same rule, weights 0.3/0.7</td></tr>
+<tr><td><code>excess_high</code>; guard trigger</td><td>3,148 ms; 2 s</td><td>1.5 × largest median excess of the steady loads; fastest trigger of the set</td></tr>
+<tr><td>α; hysteresis h; cooldown</td><td>0.2; 15%; 30 s</td><td>α from pilot B; h and cooldown set in advance</td></tr>
+</table>
+<p><b>Why the signals differ from the proposal.</b> The proposal used backlog and p95 latency. Both depend on the trigger the policy itself selects, and in a validation run on a constant load the policy switched three times (Figure 1). The arrival rate does not have this problem. <b>Correction to Round 1:</b> that report said the new signals do not depend on the current trigger. This is true for the rate but only approximately for the excess: in pilot A, p95 minus trigger was 0.7–0.9 s higher at 2 s than at 5 s in every workload.</p>
+<figure><img src="fig_v1_oscillation.png" style="width:78%"><figcaption><b>Figure 1.</b> The original backlog/latency policy on a constant medium load switched 5 → 2 → 5 → 2 s although the load did not change (validation run, not part of the results).</figcaption></figure>
+
+<h2>4. Experimental Design</h2>
+<h3>4.1 Data and workloads</h3>
+<p>The data are NYC TLC yellow taxi trips of January and February 2024, cleaned, sorted by pickup time and cut to 4.5 million records. Rates are relative to the measured capacity R = 32,000 records/s: low 0.1 R, medium 0.4 R, high 0.7 R, and bursty 0.1 R with 15 s bursts of 0.9 R every 60 s. A run replays 180 s (about 0.57, 2.3, 4.0 and 1.7 million records). For a given workload and seed, every strategy receives the same records on the same schedule.</p>
+<h3>4.2 Metrics and cost</h3>
+<p>Latency is measured per record as T4 − T1, where T1 is the send time set by the replay and T4 is the moment the Delta commit of the record's batch returns. CPU is the user and system time of the Spark JVM per million records, including restarts and excluding warm-up.</p>
+<div class="box"><b>Cost</b> = w<sub>lat</sub> · p95 / p95<sub>ref</sub> + w<sub>cpu</sub> · CPU / CPU<sub>ref</sub>, with the pilot's best fixed trigger of that workload as the reference. <b>Primary:</b> 0.5 / 0.5, strategy <code>adaptive</code>. <b>Secondary:</b> 0.3 / 0.7, strategy <code>adaptive-cpu</code>. A strategy is better only if its runs are valid and its paired cost difference is negative and significant.</div>
+<h3>4.3 Protocol</h3>
+<p>Every run uses a fresh JVM, an empty topic, checkpoint and output, a 120 s warm-up query, the 180 s replay, and a drain until all records are committed. A run is valid only if no record is lost or duplicated, the aggregates equal a batch job over the same records, and there is no timeout. The pilot used seeds 1–5 and the main experiment uses seeds 101–110; pilot data are not reused. Main runs are grouped by seed and randomised within each group, so that paired runs share the same night.</p>
+<h3>4.4 Changes after Round 1, fixed before the main experiment</h3>
+<p>The pilot showed that <code>adaptive</code> would rarely differ from fixed 5 s. I kept the primary analysis unchanged and accepted that outcome as a possible finding. I also added the secondary CPU-weighted scenario, because it is the only tested weighting in which the band triggers separate. This raised the plan from 160 to 200 runs. Its bands come from the same rule as before, and its parameters were frozen before the first main run.</p>
+<div class="box"><b>What the main experiment can show:</b> whether the policy beats the fixed triggers under two pre-defined weightings; what a restart costs; and, through <code>adaptive</code> against fixed 5 s, how large the difference between two identical configurations is.<br><b>What it cannot show:</b> a benefit of switching with equal weights, because no switch occurs there; or results for other trigger sets, burst shapes, cooldowns or clusters.</div>
+<h3>4.5 Statistics</h3>
+<p>I report means with 95% t-intervals. Each adaptive strategy is compared with each fixed trigger over seed pairs, using a paired t-test if the differences pass Shapiro–Wilk and a Wilcoxon signed-rank test otherwise. Holm correction is applied over the 12 primary cost tests, and separately over the 12 tests of each secondary family. I also computed the same tables once at 8 seeds, while the last two seed blocks were still to run. No parameter, planned run or test was changed because of that interim look; the final numbers use all {{N_SEEDS}} seeds.</p>
+
+<h2>5. Results</h2>
+<h3>5.1 Pilot A: fixed triggers (60 runs, complete)</h3>
+{{PILOT_SPREAD}}
+<p class="note">Minimum / median / maximum of 5 runs per cell.</p>
+<p>Relative to 5 s, a 2 s trigger lowers median p95 by 28–36% for 1.8–2.2 times the CPU. A 10 s trigger saves 27–44% CPU and raises p95 by 68–77%. (For high load the saving is 27.3% from the unrounded medians, 65.45 and 47.56; the rounded values printed in Round 1 give 26%.) Most cells are tight, but not all: bursty at 2 s ranges from 4.55 to 7.95 s in p95 and from 235 to 266 CPU-s, and low at 2 s goes down to 588 CPU-s.</p>
+<p><b>Weight sensitivity.</b> The best fixed trigger changes only when CPU is weighted more heavily:</p>
+{{WEIGHTS}}
+<p>In the pilot, medium load at 0.3/0.7 was practically a tie. In the main runs it falls on the 10 s side. The frozen reference for that cell remains 5 s.</p>
+
+<h3>5.2 Pilot B: choice of α (60 runs, repeated overnight on 16–17 December)</h3>
+<p>The selection rule, lowest mean cost over the four workloads, was written down on 5 December, before any stage B run.</p>
+{{ALPHA}}
+<p>α = 0.2 had the lowest mean cost (0.947, against 0.949 and 0.952), but these differences are at noise level. Only α = 0.8 switched at all: 2 restarts in 20 runs. <b>Limitation:</b> this repeat did not include fixed 5 s in the same session, as the Round 1 feedback asked. Its costs of about 0.95 must not be read as a gain over fixed 5 s, since the policy stayed at 5 s and the gap is most likely drift between nights. The fair comparison is the main experiment, where all strategies are interleaved.</p>
+
+<h3>5.3 Can the overload guard fire?</h3>
+<p>I counted how often the excess passed 3,148 ms in fixed 5 s runs, and replayed the policy's smoothing on the same batches:</p>
+{{GUARD}}
+<p>Single slow batches pass the threshold, but smoothing with α = 0.2 removes nearly all of them, so on an idle machine the guard is almost never used. When it does fire, the 30 s cooldown keeps the query at 2 s for at least about 31 s. In the bursty workload it therefore always outlasts the 15 s burst. In the noisier daytime repeat of pilot B, which was not used to select α, completed guard periods lasted between 31 and 105 s.</p>
+
+<h3>5.4 Main experiment: overview</h3>
+<p>{{N_VALID}} runs are valid. They contain {{N_RECORDS}} million records, with <span class="ok">0 lost and 0 duplicated</span>, and all aggregates match the batch reference. One further run was invalid: the laptop lost mains power and went to sleep, and the run timed out with 103,366 missing records. It is excluded and was repeated successfully the next night.</p>
+{{MAIN}}
+<p class="note">Mean ± half-width of the 95% CI, n = {{N_SEEDS}} per cell. Cost A: weights 0.5/0.5. Cost B: weights 0.3/0.7. Costs use frozen pilot references, and the fixed-trigger main runs used about 5% more CPU than the pilot on average, so even fixed 5 s scores above 1. Compare strategies with each other, not with 1.</p>
+<figure><img src="fig_latency_vs_cpu.png" style="width:100%"><figcaption><b>Figure 2.</b> p95 latency against CPU, one point per main run. <code>adaptive</code> lies on top of fixed 5 s. <code>adaptive-cpu</code> under bursty load has nearly the CPU use of fixed 5 s, but a much wider spread of latency. X axes differ between panels.</figcaption></figure>
+
+<h3>5.5 Primary comparison: <code>adaptive</code>, equal weights</h3>
+{{PRIMARY}}
+<p><code>adaptive</code> costs less than 2 s and 10 s in all workloads, but only because it stays at 5 s. Against fixed 5 s, the best fixed trigger, it is never better. Its mean cost is equal or slightly higher in all four workloads, by 0.000 to 0.021, and none of these differences is significant after Holm correction.</p>
+<p><b>The remaining difference is not an effect of switching.</b> No <code>adaptive</code> run switched, so both strategies ran the same trigger and committed practically the same number of batches (36.7 and 36.8 on average under bursty load). The mean CPU gap is about 1 to 6 CPU-s per run. In the 8-seed interim analysis the bursty difference was 0.032 and significant (p = 0.017); with 10 seeds it is 0.015 and not significant. This comparison of two identical configurations marks the resolution of the setup: cost differences of about 0.02–0.03 should not be given a practical meaning, even when a test calls them significant.</p>
+
+<h3>5.6 Secondary comparison: <code>adaptive-cpu</code>, CPU-weighted</h3>
+{{SECONDARY}}
+<figure><img src="fig_cost_differences.png" style="width:95%"><figcaption><b>Figure 3.</b> Mean paired cost differences with 95% CI. Points left of zero favour the adaptive strategy. Comparisons with 2 s are omitted for scale; they all favour the adaptive strategies.</figcaption></figure>
+<p>The policy does not beat the pilot-selected best fixed trigger in any workload. It is significantly worse in low and bursty (reference 10 s), and not distinguishable in medium and high (reference 5 s). Under medium load it is also significantly worse than fixed 10 s, which turned out slightly cheaper than 5 s in the main runs (§5.1). It does beat fixed 5 s under low load, but simply choosing 10 s there is cheaper still.</p>
+
+<h3>5.7 How often the policy switched</h3>
+{{BEHAVIOUR}}
+<p>Runs without a switch are in effect repeats of fixed 5 s. Separating them matters mainly under high load, where most of the penalty comes from two runs in which the guard fired:</p>
+{{SPLIT}}
+<p class="note">Mean paired difference to fixed 5 s. Under low and bursty load every run switched; under medium load only one did, at the end of the run with no data left to process. The subsets are small and defined after the run, so they are descriptive and not tested.</p>
+
+<h3>5.8 Cost of a restart</h3>
+<p>The main runs contain {{N_RESTARTS}} restarts. The restart call took {{RS_MEAN}} s on average, and the first new commit came {{REC_MEAN}} s after the stop (range {{REC_MIN}}–{{REC_MAX}} s). Under bursty load this adds up to about 13 s of recovery in a 180 s run. CPU was also higher than the time spent at each trigger explains: mixing the fixed 5 s and 10 s values by time share predicts 105 CPU-s per million records for bursty, against 120 measured. That is roughly 5 CPU-s per restart, as an approximate estimate.</p>
+
+<h2>6. Discussion</h2>
+<p><b>Answer to the research question.</b> No. In this setup the policy did not achieve a lower cost than the best fixed trigger in any workload, under either weighting. There are three reasons.</p>
+<ul>
+<li><b>With equal weights there was nothing to adapt to.</b> The same trigger was best from 0.1 R to 0.7 R. Adaptation can only pay if the best setting changes with the load.</li>
+<li><b>Under steady load the policy pays to find what a fixed setting already has.</b> With <code>adaptive-cpu</code> at low load, the run starts at 5 s, waits for the cooldown and then restarts to reach 10 s. This start-up phase is 16% of a run. In a longer run its share would shrink, so the penalty is partly caused by the run length.</li>
+<li><b>Under bursts the policy was too slow.</b> Smoothing and a 30 s cooldown are long compared with a 15 s burst. In eight of the ten runs the switch to 5 s came about 4–8 s after a burst had started, and the restart then needed 3.4 s on average to deliver its first result. In one of these (seed 102) that first result was a single batch of 229,000 to 277,000 records each time, and p95 rose to 13.2 s. With seeds 103 and 109 the switch came only when a burst was ending or over (Figure 4), and p95 rose to 13.3 and 12.2 s. All three are close to fixed 10 s. After a burst, the cooldown also kept the query at 5 s for much of the quiet period, which gave up most of the CPU saving.</li>
+</ul>
+<figure><img src="fig_bursty_timeline.png" style="width:92%"><figcaption><b>Figure 4.</b> Input rate and chosen trigger of <code>adaptive-cpu</code> for two bursty runs; shading marks bursts. Left (seed 108, p95 8.2 s): the policy reaches 5 s during the later bursts. Right (seed 103, p95 13.3 s): it is at 10 s in every burst and at 5 s in much of the quiet time, the opposite of what is intended.</figcaption></figure>
+<p>The cooldown was meant to limit restarts, but it also held the policy in the wrong state. A shorter cooldown would react sooner and restart more often. Since a restart needs about 2–3 s to recover, bursts of 15 s leave little room for a restart-based policy. Load changes lasting minutes may suit it better, but they were not tested here.</p>
+<p><b>Practical reading.</b> For a similar single-machine job, choosing one trigger from a short calibration is simpler and, in these tests, at least as good. The choice depends on how latency and CPU are valued: 5 s with equal weights, and often 10 s when CPU matters more. Restarting from the checkpoint with idempotent writes was safe for the data.</p>
+
+<h2>7. Threats to Validity</h2>
+<ul>
+<li><b>Measurement drift.</b> CPU for the same configuration differed between measurement sessions. The last session (seeds 102 and 106, morning of 22 December) used on average 14% less CPU than the earlier ones for the same fixed trigger (4–20% depending on the cell); I have not found the cause. This widens the intervals of the absolute values in §5.4. The paired comparisons are less affected, because seed blocks keep pairs in one session, except for three seed 104 runs that were completed the following night (bursty fixed 2 s, bursty <code>adaptive-cpu</code>, high <code>adaptive</code>).</li>
+<li><b>Capacity R.</b> R comes from 40 s steps with synthetic records. The re-check with steps of at least 120 s, promised in the proposal, has <b>not</b> been done yet. The workloads are fixed rates, so comparisons between strategies do not depend on it, but labels such as "0.7 R" do.</li>
+<li><b>Composite cost.</b> The weights and the reference together set the exchange rate between latency and CPU. Latency and CPU are therefore reported separately as well.</li>
+<li><b>Secondary scenario.</b> It was added after the pilot results were known, although before any main run. It is reported as secondary.</li>
+<li><b>Policy tuning.</b> Only α was compared empirically. The cooldown, which turned out to matter under bursts, was set in advance and not tuned.</li>
+<li><b>Generality.</b> One machine, one simple job, square-wave bursts and 180 s runs. Results may differ on a cluster or for stateful queries.</li>
+<li><b>Not recorded.</b> The proposal also listed peak memory and whole-machine CPU as secondary metrics. They are not in the run results and are not reported.</li>
+</ul>
+
+<h2>8. Conclusion and Future Work</h2>
+<p>A transparent adaptive trigger policy was built, checked for correctness and compared with fixed triggers in a paired experiment. It does not beat the best fixed trigger. Where one trigger is best at all loads, the policy has no work to do. Where the best trigger depends on the load, late switching and restart overhead cost more than adaptation gains. Useful next steps are a cooldown matched to the burst length, load changes lasting several minutes, longer runs, and an engine-level trigger change that needs no restart.</p>
+
+<h2>9. Remaining Work</h2>
+<table>
+<tr><th style="width:18%">When</th><th>Work</th></tr>
+<tr><td>By 30 Dec</td><td>Re-check capacity R with steps of at least 120 s; report input rate, throughput and backlog trend.</td></tr>
+<tr><td>By 3 Jan</td><td>Look into the CPU drift between sessions (§7); apply feedback on this draft.</td></tr>
+<tr><td>4–8 Jan</td><td>Final report and presentation.</td></tr>
+</table>
+<p>The schedule has slipped. Round 1 planned the main experiment for 9–14 December, but the repeat of pilot B ran on 16 December instead of 7–8 December, and the main experiment ran in three sessions from 20 to 22 December. It is now complete, so the 5-seed fallback was not needed.</p>
+
+<h2>10. Response to Round 1 Feedback</h2>
+<table>
+<tr><th style="width:4%">#</th><th style="width:34%">Comment</th><th>Response</th></tr>
+<tr><td>4</td><td>Can the policy differ from fixed 5 s? Count guard events; check whether it stays at 2 s; correct the claim; state what the experiment can show</td><td>Counted (§5.3). The guard outlasts bursts because of the cooldown. Claim corrected (§3.2). Scope stated, trigger set and bursts kept, and a CPU-weighted scenario added (§4.4).</td></tr>
+<tr><td>5</td><td>Fair stage B with fixed 5 s in the same session; p95 and CPU per α; rule written in advance</td><td><b>Partly done.</b> The repeat did not include fixed 5 s, which is stated as a limitation. p95 and CPU per α and the rule are in §5.2. The main experiment interleaves all strategies.</td></tr>
+<tr><td>6</td><td>Weight sensitivity; re-check of R</td><td>Weights: done (§5.1). Re-check of R: <b>not done yet</b>, planned by 30 December (§7, §9).</td></tr>
+<tr><td>7</td><td>Consistent schedule and fallback</td><td>One schedule (§9); the 5-seed fallback was not needed. α was frozen at 0.2 on 19 December.</td></tr>
+<tr><td>8</td><td>Spread in Figure 2; min/median/max; 26% or 27%</td><td>Table added, outliers described and the percentage explained (§5.1).</td></tr>
+<tr><td>9</td><td>Guard count per workload; runs with a switch shown separately; related-work table; comparison with Das et al.</td><td>Done (§5.7 and §2). Counts for every single run are in <code>results/report/policy_behaviour.csv</code>.</td></tr>
+</table>
+
+<h2>11. Code and Data</h2>
+<p>Repository: <a href="https://github.com/yunusbaskan04/capstone-adaptive-streaming">https://github.com/yunusbaskan04/capstone-adaptive-streaming</a>. It holds the Docker environment, source code, unit tests, frozen parameters, run plans, the metrics of every run (<code>results/runs.jsonl</code>) and the design decision log. The tables and result figures of this report are produced by <code>analyze.py</code>, <code>report_tables.py</code>, <code>final_figures.py</code> and <code>build_report.py</code> in <code>scripts/</code>. <code>download_data.py</code> fetches the raw data from the official source.</p>
+
+<h2>References</h2>
+<div class="refs">
+<p>Das, T., Zhong, Y., Stoica, I., &amp; Shenker, S. (2014). Adaptive stream processing using dynamic batch sizing. In <i>Proceedings of the ACM Symposium on Cloud Computing (SoCC '14)</i> (pp. 1–13). ACM. https://doi.org/10.1145/2670979.2670995 (content consulted in the technical report version, UCB/EECS-2014-133)</p>
+<p>Floratou, A., Agrawal, A., Graham, B., Rao, S., &amp; Ramasamy, K. (2017). Dhalion: Self-regulating stream processing in Heron. <i>Proceedings of the VLDB Endowment, 10</i>(12), 1825–1836. https://doi.org/10.14778/3137765.3137786</p>
+<p>Fragkoulis, M., Carbone, P., Kalavri, V., &amp; Katsifodimos, A. (2024). A survey on the evolution of stream processing systems. <i>The VLDB Journal, 33</i>(2), 507–541. https://doi.org/10.1007/s00778-023-00819-8</p>
+<p>Kalavri, V., Liagouris, J., Hoffmann, M., Dimitrova, D., Forshaw, M., &amp; Roscoe, T. (2018). Three steps is all you need: Fast, accurate, automatic scaling decisions for distributed streaming dataflows. In <i>Proceedings of the 13th USENIX Symposium on Operating Systems Design and Implementation (OSDI '18)</i> (pp. 783–798). USENIX Association.</p>
+<p>Karimov, J., Rabl, T., Katsifodimos, A., Samarev, R., Heiskanen, H., &amp; Markl, V. (2018). Benchmarking distributed stream data processing systems. In <i>2018 IEEE 34th International Conference on Data Engineering (ICDE)</i> (pp. 1507–1518). IEEE. https://doi.org/10.1109/ICDE.2018.00169</p>
+<p>van Dongen, G., &amp; Van den Poel, D. (2020). Evaluation of stream processing frameworks. <i>IEEE Transactions on Parallel and Distributed Systems, 31</i>(8), 1845–1858. https://doi.org/10.1109/TPDS.2020.2978480</p>
+<p>NYC Taxi and Limousine Commission. TLC trip record data. https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page</p>
+</div>
+
+<h2>Use of Generative AI</h2>
+<p>ChatGPT (OpenAI) was used to help structure the original proposal. Claude (Anthropic) was used to help implement and debug the experiment environment and analysis code, to analyse the measurements, to prepare the figures and tables, and to draft the revised proposal, the Round 1 report and this report. All measurements come from runs executed on my own setup. I reviewed the text, the code and the results and take responsibility for the submission.</p>
+</body></html>
